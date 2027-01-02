@@ -369,6 +369,14 @@ bool NativeModuleCatalog::actions(const Manifest& manifest, std::vector<NativeAc
     return collectActions(manifest, schemas, &output, error);
 }
 
+MediaFormats NativeModuleCatalog::media(const Manifest& manifest) const {
+    MediaFormats out;
+    for (const auto& id : manifest.modules)
+        if (const auto module = modules_.find(id); module != modules_.end())
+            for (const auto& [ending, opener] : module->second.media) out.add(ending, opener);
+    return out;
+}
+
 std::optional<OpenStarts> NativeModuleCatalog::openStarts(const Manifest& manifest, const std::string& mode) const {
     for (const auto& id : manifest.modules)
         if (const auto module = modules_.find(id); module != modules_.end() && module->second.openStarts) return module->second.openStarts(mode);

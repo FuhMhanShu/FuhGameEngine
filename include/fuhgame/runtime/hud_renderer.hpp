@@ -44,6 +44,11 @@ public:
     void drawNumbers(const std::vector<HudNumber>& numbers, const hud::HudStyle& style, int width, int height);
     /// A cutscene over the world and instead of the HUD: bars, captions, title, colour. `hint`: how to skip, "" = nothing.
     /// `frame` holds the words to show (texts, no keys).
+    /// A picture of CinematicFrame::pictures, by the ID of its track; again = the next one of a film. `still`: stays sharp when it is drawn smaller.
+    bool setScenePicture(const std::string& id, int width, int height, const unsigned char* rgba, bool still);
+    void dropScenePicture(const std::string& id);
+    /// Where the options of a choice are, for clicks.
+    static std::vector<hud::HudRect> cinematicOptionRects(std::size_t count, float textSize, int width, int height);
     void drawCinematic(const CinematicFrame& frame, const std::string& hint, const hud::HudStyle& style, int width, int height);
     /// The pointer of a controller, in pixels.
     void drawPointer(float x, float y, int width, int height);

@@ -10,16 +10,18 @@ Zum Mitmachen: [Tutorial 55](../tutorials/55-zwischenszenen.md). Beispiel: `exam
 
 | Paket | Stand |
 | --- | --- |
-| CIN-02 Datei | fertig, Editor-Entwurf mit Rückgängig offen |
+| CIN-02 Datei | fertig |
 | CIN-03 Ablauf | fertig |
-| CIN-04 Kamera | Fahrten, Schnitte, Blickziele, Überblenden; Kollision und Kurvenpfade offen |
-| CIN-05 Blenden und Übergänge | Blenden und Rückgabe an die Spielkamera; Übergang über Levelwechsel und Menü offen |
-| CIN-06 Figuren | Modelle mit Weg, Blick und Bewegung; weiche Übergänge zwischen Bewegungen offen |
-| CIN-07 Effekte | Effekt-Assets mit festem Ort oder an einer Figur, enden mit der Szene; Licht- und Wetterspuren offen |
-| CIN-09 Ton | Klänge, Musik mit Blende; Sprache, Absenken anderer Klänge und Messung der Abweichung offen |
-| CIN-11 Texte | Titel und Untertitel in allen Sprachen; Bilder und Logos offen |
-| CIN-12 Überspringen und Komfort | Tastatur, Maus, ruhige Kamera, „schon gesehen“; Wiederholen im Menü offen, Controller nicht mit echtem Gerät geprüft |
-| CIN-13 Quests | starten, auf Ereignis und Ende reagieren; Entscheidung mitten in der Szene und Speichern währenddessen offen |
+| CIN-04 Kamera | fertig: Fahrten gerade oder als Kurve, Schnitte, Blickziele, Überblenden, Ausweichen vor Wänden |
+| CIN-05 Blenden und Übergänge | fertig: Blenden, Rückgabe an die Spielkamera, weiter in ein anderes Level oder ins Startmenü |
+| CIN-06 Figuren | fertig: Weg, Blick, Bewegung, weicher Wechsel zwischen Bewegungen |
+| CIN-07 Licht, Wetter, Effekte | fertig |
+| CIN-08 Bildlook | fertig: Helligkeit, Glanz, dunkle Ecken, Korn, Tiefenschärfe. „Standard“ zeigt nur die Helligkeit |
+| CIN-09 Ton | fertig: Klänge, Musik, Stimmen, Absenken, Messung der Abweichung. Nicht mit dem Ohr geprüft |
+| CIN-10 Bilder und Filme | fertig für Bilder und Bildfolgen; andere Filmformate liefert das Spiel über eine Schnittstelle |
+| CIN-11 Texte und Bilder | fertig |
+| CIN-12 Überspringen und Komfort | fertig; Controller nicht mit echtem Gerät geprüft, Browser offen |
+| CIN-13 Quests | fertig: starten, reagieren, mitten in der Szene entscheiden und speichern |
 
 ### Die Datei
 
@@ -30,28 +32,81 @@ Zum Mitmachen: [Tutorial 55](../tutorials/55-zwischenszenen.md). Beispiel: `exam
 | `duration` | Länge, höchstens 30 Minuten |
 | `holdWorld` | `true` (Standard): Das Spiel steht solange still |
 | `skippable` | darf übersprungen werden |
-| `once` | Wer die Szene schon gesehen hat, bekommt sie nicht noch einmal. Nur ihre nötigen Ereignisse kommen. Gilt für alle Spielstände; einmal je Spielstand regelt eine Variable im Spiel |
+| `once` | Wer die Szene schon gesehen hat, bekommt sie nicht noch einmal. Nur ihre nötigen Ereignisse kommen. Gilt für alle Spielstände; einmal je Spielstand regelt eine Variable im Spiel. Nicht zusammen mit `choices` |
+| `replay` | Wer sie gesehen hat, findet sie im Pausemenü unter „Szenen“, solange alle ihre Orte im Level stehen. `name` ist der Titel, auch als Textschlüssel |
+| `level`, `at` | danach geht es in diesem Level weiter, an dieser Platzierung. Braucht eine `game.json` |
+| `menu` | danach kommt das Startmenü, zum Beispiel nach dem Abspann |
 | `hideHero` | die Spielfigur ist nicht zu sehen, zum Beispiel weil eine Figur sie spielt |
 | `bars` | schwarze Balken, Anteil der Bildhöhe je Balken, 0 bis 0,25 |
 | `release` | so lange gleitet die Kamera am Ende zurück zum Spiel |
-| `shots` | Einstellungen: `start`, `end`, `blend`, dazu 1 bis 32 `keys` mit `at` (ab Beginn der Einstellung), `eye`, `look`, `fov`, `ease` (`smooth`, `linear`, `in`, `out`). In Lücken zeigt das Spiel sein eigenes Bild |
+| `duck` | 0 bis 1: so viel leiser wird alles andere, während eine Stimme spricht |
+| `shots` | Einstellungen: `start`, `end`, `blend`, `path`, `avoid`, dazu 1 bis 32 `keys` mit `at` (ab Beginn der Einstellung), `eye`, `look`, `fov`, `ease` (`smooth`, `linear`, `in`, `out`), `blur`, `focus`. In Lücken zeigt das Spiel sein eigenes Bild |
 | `fades` | Farbe über dem Bild: `from`, `to` (0 bis 1), `color` |
 | `captions` | `kind` `subtitle` oder `title`, `speaker`, `text`: Textschlüssel oder Worte |
-| `actors` | Figuren: `start`, `end`, `model` (Mesh des Projekts oder eines Moduls), 1 bis 32 `keys` mit `at`, `point`, `turn`, `ease` |
+| `actors` | Figuren: `start`, `end`, `model` (Mesh des Projekts oder eines Moduls), 1 bis 32 `keys` mit `at`, `point`, `turn`, `ease`, `model`, `cycle`, `blend` |
 | `effects` | Effekte: `start`, `end`, `effect` (Asset) und `point` oder `actor` |
-| `cues` | einmal zum Zeitpunkt `at`: `kind` `event`, `sound` oder `music`, `name`; bei Klängen `place`, bei Musik `fade`, bei Ereignissen `required` |
+| `lights` | Lichter nur für die Szene: `start`, `end`, `soft`, `point` oder `actor`, `color`, `intensity`, `range` |
+| `sky` | Tageszeit und Wetter: `at` und mindestens eines von `light`, `rain`, `clouds`, `storm`, `fog` (0 bis 1), `hour` (0 bis 24). Ein Wert steht in allen Schlüsseln oder in keinem |
+| `looks` | Bildlook: `at`, `exposure`, `glow` (1 = wie im Spiel), `vignette`, `grain` (0 bis 1) |
+| `pictures` | Bilder und Filme: `start`, `end`, `soft`, `picture` (Asset), `fit`, `from`, `to`, `ease` |
+| `choices` | Entscheidung zum Zeitpunkt `at`: 2 bis 6 `options` mit `text` und `event` |
+| `cues` | einmal zum Zeitpunkt `at`: `kind` `event`, `sound`, `voice` oder `music`, `name`; bei Klängen und Stimmen `place`, bei Musik `fade`, bei Ereignissen `required` |
 
 Ein Punkt (`eye`, `look`) ist eine Platzierung (`place`) oder die Spielfigur (`hero`), verschoben um `offset` Meter. `turned` dreht den Versatz mit der Platzierung.
 Fehlt die Platzierung, entfällt nur diese Einstellung, und der Player nennt sie.
+
+### Kamera
+
+- `"path": "curve"` führt in einem Bogen durch alle Schlüssel. Nimm dazu `"ease": "linear"`, sonst hält die Kamera an jedem Schlüssel an.
+- `"avoid": true` rückt die Kamera näher heran, wenn eine Wand oder ein Hügel vor dem Blickziel steht.
+- `blur` macht alles weich, was nicht im Schärfepunkt liegt. Der liegt am Blickziel oder `focus` Meter vor der Kamera. Nur in „hoch“, und nicht, wenn der Player Rechenzeit sparen muss.
 
 ### Figuren
 
 - Zwischen zwei `keys` läuft die Figur und blickt voraus. Steht sie, blickt sie nach `turn` (Grad, 0 blickt nach -Z).
 - Ihre Bewegung folgt dem Weg, wenn das Modell eine Schrittlänge hat. `cycle` gibt stattdessen die Dauer einer Runde in Millisekunden vor, `"repeat": false` hält am letzten Bild an.
 - Sie steht auf dem Gelände. `"ground": false` nimmt die Höhe aus den Punkten, zum Beispiel auf einer Brücke oder im Keller.
+- `model` an einem Schlüssel wechselt die Bewegung, `blend` lässt sie ineinander übergehen. Das geht, wenn beide Meshes aus derselben Datei kommen (`animation` im Mesh wählt den Clip, `none` ist die Ruhehaltung). Sonst wechselt das Bild hart.
+- Zwischen den Bildern eines Modells wird übergeblendet, damit Bewegungen aus der Nähe flüssig sind.
 - Sie ist nur Bild: Niemand stößt an sie, niemand greift sie an.
 
 Ein Effekt mit `actor` geht mit der Figur mit. Sein `offset` zählt dann von ihren Füßen, -Z ist vorn.
+
+### Licht, Wetter und Bildlook
+
+`lights`, `sky` und `looks` gelten nur für das Bild. Danach ist der Himmel des Spiels wieder da, und das Spiel erfährt nichts davon. Lichter mit `actor` gehen mit der Figur mit.
+Im Dungeon wirkt `sky` nicht.
+
+### Bilder und Filme
+
+`fit`: `free` setzt die Mitte auf `x`, `y` und die Höhe auf `size` (Anteile des Fensters), `contain` passt das Bild ganz hinein, `cover` füllt das Fenster; `size` zoomt dann.
+Von `from` nach `to` gleitet es. Mehrere große Bilder nacheinander, dazu Stimmen und Untertitel, ergeben einen Motion Comic.
+
+Ein Film ist ein Asset `NAME.film.json` mit einer Bildfolge. Seinen Ton setzt du als `voice`, `sound` oder `music`:
+
+```json
+{"formatVersion": 1, "pictures": "dawn/###.jpg", "first": 1, "count": 40, "rate": 8}
+```
+
+- Bilder werden zwei Sekunden vorher auf einem eigenen Thread gelesen. Höchstens vier liegen bereit, zu späte fallen aus.
+- Fehlt eine Datei oder ist sie beschädigt, nennt der Player sie, und die Szene läuft weiter.
+- Höchstens 2048 Pixel je Seite. Der Export nimmt alle Bilder mit.
+- Andere Formate meldet ein Spielmodul mit `NativeModule::media` an: Endung und ein `project::MediaReader`. Die Engine bringt keinen Videocodec mit. Lizenz und Patente eines Codecs prüft, wer ihn einbaut.
+
+### Stimmen
+
+Eine `voice` ist ein Klang aus `audio.json` oder ein Klang-Asset. Sie läuft auf dem Sprachkanal, verstummt mit der Szene und wartet im Menü mit. Musik, Effekte und Umgebung werden
+um `duck` leiser. Laufen Stimme und Bild auseinander, folgt das Bild der Stimme, höchstens 5 % schneller oder langsamer. Nach der Szene steht die größte Abweichung in der Ausgabe.
+
+### Entscheiden
+
+An einer Entscheidung wartet die Szene. Pfeiltasten, Ziffern, Maus oder Controller wählen, das Ereignis der Antwort kommt wie jedes andere an. Überspringen hält an der nächsten Entscheidung an:
+Niemand entscheidet für den Spieler.
+
+### Tasten
+
+Leertaste, Enter, E oder Klick überspringt (zweimal). **Esc** öffnet das Pausemenü, auch dort steht „Szene überspringen“. **F5** speichert mitten in der Szene, sie geht nach dem Laden dort weiter.
+Eine wiederholte Szene aus dem Menü hat keine Folgen und lässt sich nicht speichern.
 
 ### Aus Regeln und Quests
 
@@ -83,7 +138,17 @@ Wer **Kamerareaktionen** unter „Lesen und Sehen“ ausschaltet, sieht ruhige S
 fuhgame_player examples/cutscene_demo --once --ticks 1 --pick scene:opening:420 --screenshot bild.ppm
 ```
 
-`scene:ID:TICKS` zeigt die Szene nach so vielen Sechzigstelsekunden, `scene:skip` überspringt.
+`scene:ID:TICKS` zeigt die Szene nach so vielen Sechzigstelsekunden, `scene::TICKS` lässt sie weiterlaufen, `scene:skip` überspringt, `scene:choose2` wählt die zweite Antwort,
+`scene:again.ID` zeigt sie wie aus dem Menü. `--audio datei.wav` nimmt den Ton mit auf.
+
+### Schutzrechte
+
+- Neu eingeschaltet ist die Tiefenschärfe von FuhGlGraphics (`deferred/dof.frag`): ein Durchgang, zwölf Nachbarpunkte auf zwei Ringen, Radius nach Abstand zum Schärfepunkt.
+- Vorprüfung am 02.01.2027, Suchbegriffe „depth of field“, „circle of confusion“, „gather“, „bokeh“, „hexagonal“. Gelesen: die unabhängigen Ansprüche von US9418400B2. Sie verlangen eine Faltung ausgewählter heller
+  Bereiche im Frequenzraum, die es hier nicht gibt. Die Grundidee (Nachbarpunkte sammeln, Radius nach Tiefe) ist in GPU Gems (2004) und bei Scheuermann (GDC 2004) veröffentlicht.
+- Keine konkrete Kollision erkannt. Das ist keine rechtliche Freigabe. **Offen:** DPMAregister, Espacenet und der Rechtsstand weiterer Treffer vor einem kommerziellen Release.
+- Alles andere sind Grundverfahren: Kurve nach Catmull und Rom (1974), Überblenden gleich gebauter Meshes, Absenken per Hüllkurve, Bildfolge aus PNG und JPEG. Eigener Code.
+- Bilder und Film des Beispiels zeichnet `examples/cutscene_demo/make_media.py`.
 
 **Revisionsbasis:** FuhGameEngine [6653298](https://github.com/FuhMhanShu/FuhGameEngine/commit/6653298fbf135ebfe34d334c84a1b7e95529b248),
 Referenzspiel FuhTowerDefense / Call of the Vogt

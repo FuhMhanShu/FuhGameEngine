@@ -1,0 +1,66 @@
+{
+  "formatVersion": 1,
+  "name": "scene.journey",
+  "duration": 6500,
+  "bars": 0,
+  "release": 0,
+  "level": "evening",
+  "at": "gate",
+  "fades": [
+    {
+      "id": "out",
+      "start": 0,
+      "end": 700,
+      "from": 0,
+      "to": 1
+    },
+    {
+      "id": "in",
+      "start": 700,
+      "end": 1400,
+      "from": 1,
+      "to": 0
+    },
+    {
+      "id": "close",
+      "start": 5300,
+      "end": 6500,
+      "from": 0,
+      "to": 1
+    }
+  ],
+  "captions": [
+    {
+      "id": "t",
+      "start": 1800,
+      "end": 4800,
+      "kind": "title",
+      "text": "scene.morning"
+    }
+  ],
+  "pictures": [
+    {
+      "id": "dawn",
+      "start": 700,
+      "end": 6500,
+      "soft": 0,
+      "picture": "dawn",
+      "fit": "cover",
+      "from": {
+        "size": 1.0
+      },
+      "to": {
+        "size": 1.08
+      },
+      "ease": "linear"
+    }
+  ],
+  "cues": [
+    {
+      "id": "wind",
+      "at": 700,
+      "kind": "sound",
+      "name": "wind"
+    }
+  ]
+}

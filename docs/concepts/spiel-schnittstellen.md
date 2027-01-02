@@ -40,6 +40,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `controls` in `game.json` | [Freie Tasten](tasten.md): Menüseite, gespeicherte Wahl, Hinweise und Knöpfe ziehen mit | jedes Spiel mit Tastatur |
 | `hud::comfort()`, `hud::fitLight()` | [Lesen und Sehen](lesen-und-sehen.md): Größe, Farben und Blitze nach Wahl des Spielers | jedes Spiel, von selbst dabei |
 | `texts/`, `runtime::text()` | [Texte in mehreren Sprachen](texte.md), Wahl im Menü ohne Neustart | jedes Spiel, das nicht nur eine Sprache spricht |
+| `NativeModule::media` | liest [weitere Bild- und Filmformate](cinematics.md#bilder-und-filme) für Zwischenszenen | vorhandener Filmdecoder, animierte Logos |
 | `NativeModule::loading` | [Ladebildschirm](native-modules.md#ladebildschirm) mit Bild, Titel und Tipp je Level; Balken und Schritte kommen von der Engine | jedes Spiel mit mehreren Leveln |
 | `modes` in `game.json`, `CurrentLevel::mode`, `NativeModule::openStarts`, `runtime::EndRunRequest` | [Spielmodi](game-logic.md#spielmodi) im Startmenü mit eigenem Spielstand, Startorte zum Freischalten | Endlosmodus, Zeitrennen, Übungsplatz |
 | `GameHud::guide` | [Anleitungsfeld](native-modules.md#gezeichnetes-hud) mit Fortschritt | Tutorial, Auftrag, Checkliste |
@@ -47,7 +48,7 @@ Alles läuft über [native Module](native-modules.md) oder Leveldaten. Kopfzeile
 | `GameHud::map` | [Minikarte](native-modules.md#gezeichnetes-hud) mit Sichtweiten, Wegen und Alarmen | Strategie, Stadt, Erkundung, Übersicht einer Rennstrecke |
 | `GameHud::board` | [Tafel](native-modules.md#gezeichnetes-hud) über dem ganzen Bild mit Marken, Wegen und Knöpfen | Reisekarte, Levelauswahl, Fähigkeitenbaum |
 | `HudButton::tip` | [Karte zu jedem Knopf](native-modules.md#gezeichnetes-hud): was er bewirkt, vorher und nachher | Türme, Fähigkeiten, Werkzeuge, Fahrzeugteile |
-| `PlayCinematic`, `StopCinematic`, `CinematicEvent`, `CinematicEnded`, Regel `cinematic` | [Zwischenszenen](cinematics.md#stand) mit Kamera, Figuren, Effekten, Blenden, Untertiteln und Ereignissen | Intro, Auftritt eines Gegners, Zieleinlauf, Abspann |
+| `PlayCinematic`, `StopCinematic`, `CinematicEvent`, `CinematicEnded`, Regel `cinematic` | [Zwischenszenen](cinematics.md#stand) mit Kamera, Figuren, Licht, Wetter, Filmen, Stimmen und Entscheidungen | Intro, Auftritt eines Gegners, Zieleinlauf, Abspann |
 | `hud::meshPicture()` | [Bild aus einem 3D-Modell](native-modules.md#gezeichnetes-hud), einmal beim Start gerechnet | Ausrüstung, Fahrzeugteile, Möbelkatalog |
 | `GameHud::inventory` | [Inventar](native-modules.md#gezeichnetes-hud): Figur mit Plätzen, Tasche in Fächern, Vergleichskarte an der Maus | Ausrüstung, Werkstatt, Laderaum, Teile eines Fahrzeugs |
 | `Hero::wears`, `SpawnRequest::wears`, `ModelSocket` | [Tragen](tragen.md): Gegenstände als 3D-Modelle an jeder Figur, auf ihr Maß gestreckt | Ausrüstung, Hüte für Dorfbewohner, Werkzeug, Rucksack |
@@ -354,17 +355,13 @@ folgt in C.2.
 [Vertrag](actions.md#qe-05c1--action-knoten-im-quest-graph) ·
 [Tutorial 48](../tutorials/48-quest-actions.md).
 
-### Zwischenszenen: Kern nutzbar, Rest geplant (CIN-01–CIN-16)
+### Zwischenszenen (CIN-01–CIN-16)
 
-Der [Cinematic-Entwurf](cinematics.md) ergänzt GEN-A4 in der
-[Roadmap](../roadmap.md#cin). Vorgesehen sind optionale Sequenz-Assets
-mit stabilen IDs, ein gemeinsamer Player-/PlaySession-Lifecycle, Tracks
-für Kamera, Actor, VFX, Audio, Untertitel, Medien und registrierte
-Quest-Ereignisse. Spielmodule liefern Inhalte, deklarative Bindings
-und registrierte Erweiterungen; bestehende Owner verwalten Zustand
-und Ressourcen. Keine konkreten neuen API-Symbole, MCP-Tools oder
-Dateiformate sind bereits verfügbar. Die verbindlichen Schnittstellen
-werden ab CIN-02 mit Tests und Tutorials dokumentiert.
+[Alle Felder und Bausteine](cinematics.md#stand). Ein Spiel liefert nur Dateien: Szenen, Bilder, Klänge, Texte. Was es selbst beitragen kann:
+
+- `PlayCinematic`, `StopCinematic`, `CinematicEvent`, `CinematicEnded` im Modul, oder Regeln und Quests ohne Code.
+- `NativeModule::media`: weitere Bild- und Filmformate (`project::MediaReader`).
+- Ereignisse der Entscheidungen (`choices`) kommen wie jedes andere Ereignis an.
 
 ## Ego-Maussteuerung
 

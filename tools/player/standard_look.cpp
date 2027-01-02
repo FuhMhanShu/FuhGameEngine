@@ -84,7 +84,7 @@ void StandardLook::prepare(fuhgl::render::ForwardRenderer& renderer, fuhglgraphi
         look.skyTint = scene.outside ? mixed(Vec3{1.08f, 1.20f, 1.42f}, Vec3{1.16f, 1.18f, 1.22f}, grey) : Vec3{1.12f, 1.12f, 1.16f};
         look.groundTint = scene.outside ? Vec3{0.78f, 0.68f, 0.52f} : Vec3{0.82f, 0.74f, 0.64f};
         look.grade = true;
-        look.exposure = 1.06f - 0.13f * day;
+        look.exposure = (1.06f - 0.13f * day) * scene.exposure;
         look.contrast = 1.13f;
         look.saturation = 1.18f - 0.38f * (1.f - day); // the eye sees little colour in the dark
     }

@@ -16,7 +16,8 @@ using Clock = std::chrono::steady_clock;
 LoadingScreen::LoadingScreen(fuhgl::Window& window, bool silent, std::string shot, int width, int height)
     : window_(window), silent_(silent), shot_(std::move(shot)), width_(width), height_(height) {}
 
-void LoadingScreen::begin(const hud::HudLoading& view, const hud::HudFont& font, bool built) {
+void LoadingScreen::begin(const hud::HudLoading& view, const hud::HudFont& font, bool built, const std::optional<std::array<float, 3>>& curtain) {
+    curtain_ = curtain;
     // Whoever listened belongs to the level that was just left.
     window_.setKeyCallback([](fuhgl::Key, fuhgl::Action) {});
     window_.setMouseButtonCallback([](fuhgl::MouseButton, fuhgl::Action) {});
@@ -82,8 +83,15 @@ void LoadingScreen::draw(bool now) {
     if (!window_.isOpen() || width <= 0 || height <= 0) return;
     fuhgl::Framebuffer::unbind();
     fuhgl::gl::viewport(0, 0, width, height);
-    renderer_->drawLoading(view_, progress_.share(), progress_.text(), width, height);
+    paint(width, height);
     window_.swapBuffers();
+}
+
+void LoadingScreen::paint(int width, int height) {
+    if (!curtain_) return renderer_->drawLoading(view_, progress_.share(), progress_.text(), width, height);
+    runtime::CinematicFrame closed;
+    closed.cover = {(*curtain_)[0], (*curtain_)[1], (*curtain_)[2], 1.f};
+    renderer_->drawCinematic(closed, "", view_.style, width, height);
 }
 
 void LoadingScreen::save() {
@@ -97,7 +105,7 @@ void LoadingScreen::save() {
     target.bind();
     target.attachRenderbuffer(fuhgl::Framebuffer::Attachment::Color0, colour);
     fuhgl::gl::viewport(0, 0, width_, height_);
-    renderer_->drawLoading(view_, progress_.share(), progress_.text(), width_, height_);
+    paint(width_, height_);
     std::vector<unsigned char> data(std::size_t(width_) * std::size_t(height_) * 4);
     fuhgl::gl::readPixels(0, 0, width_, height_, fuhgl::gl::GL_RGBA, fuhgl::gl::GL_UNSIGNED_BYTE, data.data());
     fuhgl::Framebuffer::unbind();

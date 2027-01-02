@@ -1,0 +1,23 @@
+{
+  "type": "synth",
+  "about": "Gesummte Stimme, Platzhalter",
+  "seconds": 3.2,
+  "peak": 0.7,
+  "layers": [
+    {
+      "wave": "saw",
+      "frequency": 150,
+      "lowpass": 900,
+      "attack": 0.1,
+      "decay": 3.0,
+      "gain": 0.5
+    },
+    {
+      "wave": "sine",
+      "frequency": 301,
+      "attack": 0.15,
+      "decay": 2.6,
+      "gain": 0.4
+    }
+  ]
+}

@@ -212,6 +212,20 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
         view.ambient = view.ambient * (1.f - daylight_) + sky;
     }
     }
+    renderer_.exposure *= float(scene_.exposure);
+    const float glow = renderer_.bloomStrength;
+    renderer_.bloomStrength = glow * float(scene_.glow);
+    renderer_.setEffectEnabled(Effect::Vignette, scene_.vignette > 0.0);
+    renderer_.setEffectEnabled(Effect::FilmGrain, scene_.grain > 0.0);
+    renderer_.cameraLook.vignette = float(scene_.vignette);
+    renderer_.cameraLook.grain = 0.08f * float(scene_.grain);
+    const bool soft = blur_ > 0.01f && savings_ < 3; // costs one pass over the whole picture
+    renderer_.setEffectEnabled(Effect::Dof, soft);
+    if (soft) {
+        renderer_.dofFocusDist = std::max(0.1f, focus_);
+        renderer_.dofMaxCoC = 0.011f * float(height_) * blur_; // the same softness at every resolution
+        renderer_.dofStrength = 0.0045f * float(height_) * blur_; // full blur two and a half metres beside the focus
+    }
     // Whoever moves has to be seen: less ink, at night a cool rim and glowing eyes.
     renderer_.comicFigureRim = fuhgl::math::Vec3{0.30f, 0.42f, 0.62f} * dark + fuhgl::math::Vec3{0.10f, 0.09f, 0.06f} * (1.f - dark);
     renderer_.comicFigureLift = 0.15f + 0.45f * dark;
@@ -235,6 +249,7 @@ void HighQuality::render(fuhglgraphics::scene::FrameData& frame, fuhgl::Framebuf
     renderer_.render(view, &frame.materialIds, &frame.castShadow, &frame.particleSystems, nullptr,
                      decalsEnabled() ? decals : nullptr, nullptr, nullptr,
                      &frame.subsurface, weather_, nullptr, ribbons);
+    renderer_.bloomStrength = glow;
     if (target) {
         renderer_.output().blitTo(*target, width_, height_, width_, height_, fuhgl::gl::GL_COLOR_BUFFER_BIT);
         target->bind();

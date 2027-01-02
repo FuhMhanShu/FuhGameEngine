@@ -15,7 +15,7 @@
 namespace fuhgame::runtime {
 
 enum class MenuScreen { None, Title, Pause };
-enum class MenuAction { None, Resume, NewGame, Save, Load, Quit, Music, Sounds, Graphics, Toggle, Back, Mode, Title, Language, Controls, Assign, Defaults, Settings, Comfort };
+enum class MenuAction { None, Resume, NewGame, Save, Load, Quit, Music, Sounds, Graphics, Toggle, Back, Mode, Title, Language, Controls, Assign, Defaults, Settings, Comfort, Skip, Scenes, Replay };
 
 struct MenuItem {
     std::string label;
@@ -61,6 +61,11 @@ public:
     void setLanguage(std::string name);
     /// Writes the open menu anew, after the language changed.
     void relabel();
+    /// For the pause menu: "Szene überspringen" on top, and the page "Szenen" with these titles. Call before opening it.
+    void setScenes(bool skippable, std::vector<std::string> titles) { skippable_ = skippable, scenes_ = std::move(titles); }
+    /// Which of them activate() meant when it returned Replay.
+    int chosenScene() const noexcept { return chosenScene_; }
+    void openScenesPage();
     /// Offers the modes on the start screen, each as a page, and "Hauptmenü" in the pause menu. Call before opening a menu.
     void setModes(std::vector<MenuMode> modes) { modes_ = std::move(modes); }
     /// What NewGame or Load meant: a mode and one of its starts, or -1 for the game itself.
@@ -79,7 +84,7 @@ public:
     void openSettingsPage();
     bool onSettingsPage() const noexcept { return page() == Page::Settings; }
     /// Any page of settings, not that of a mode.
-    bool onOptions() const noexcept { return !pages_.empty() && page() != Page::Mode; }
+    bool onOptions() const noexcept { return !pages_.empty() && page() != Page::Mode && page() != Page::Scenes; }
     /// A sentence about the selected item, "" when there is none.
     std::string help() const;
     /// Offers "Steuerung" above "Beenden": a page with one item per control. Also shows what changed on the open page.
@@ -123,10 +128,13 @@ private:
     std::string language_; ///< name of the one in use, empty = nothing to choose
     std::vector<MenuMode> modes_;
     int mode_ = -1, chosenMode_ = -1, chosenStart_ = -1; ///< mode_: the page that is open
-    enum class Page { None, Mode, Settings, Graphics, Controls, Comfort };
+    enum class Page { None, Mode, Settings, Graphics, Controls, Comfort, Scenes };
     struct Behind { Page page; std::vector<MenuItem> items; std::string title; int selected; }; ///< `page` covers a menu with these items
     std::vector<Behind> pages_; ///< the open one last
     GraphicsOptions comfort_;
+    bool skippable_ = false;
+    std::vector<std::string> scenes_;
+    int chosenScene_ = -1;
     Page page() const noexcept { return pages_.empty() ? Page::None : pages_.back().page; }
     void enter(Page page, std::string title);
     void addSettings(std::vector<MenuItem>& items, std::size_t at) const;

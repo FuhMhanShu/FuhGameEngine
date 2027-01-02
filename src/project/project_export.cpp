@@ -1,5 +1,6 @@
 #include <fuhgame/project/audio_definition.hpp>
 #include <fuhgame/project/project_export.hpp>
+#include <fuhgame/project/media.hpp>
 #include <fuhgame/project/game_definition.hpp>
 #include <fuhgame/project/level.hpp>
 #include <fuhgame/project/native_modules.hpp>
@@ -93,7 +94,13 @@ bool collectExportFiles(const fs::path& root, const Manifest& manifest, std::vec
                         std::string& error) {
     if (!validateManifest(manifest, error)) return false;
     std::set<std::string> found{"project.json", manifest.startLevel};
-    for (const auto& asset : manifest.assets) found.insert(asset.path);
+    for (const auto& asset : manifest.assets) {
+        found.insert(asset.path);
+        if (!isFilmPath(asset.path)) continue;
+        std::vector<std::string> pictures; // a film is one asset with many files
+        if (!filmFiles(root, asset.path, pictures, error)) return false;
+        found.insert(pictures.begin(), pictures.end());
+    }
     for (const auto& level : manifest.levels) found.insert(level);
     if (!manifest.game.empty()) found.insert(manifest.game);
     if (!manifest.audio.empty()) {

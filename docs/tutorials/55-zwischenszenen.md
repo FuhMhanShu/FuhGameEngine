@@ -12,7 +12,11 @@ fuhgame_player examples/cutscene_demo
 
 Die Eröffnung startet von selbst. An der Truhe zeigt **E** eine zweite Szene.
 
-**Überspringen:** Leertaste, Enter, Esc oder Klick. Der erste Druck zeigt den Hinweis, der zweite überspringt.
+Danach erzählt der Schmied. Am Ende entscheidest du: bleiben oder weiterziehen. Wer weiterzieht, landet am nächsten Morgen in einem anderen Level.
+
+**Überspringen:** Leertaste, Enter oder Klick. Der erste Druck zeigt den Hinweis, der zweite überspringt. **Esc** öffnet das Menü, **F5** speichert mitten in der Szene.
+
+![Der Schmied fragt](../images/tutorial/cinematic-choice.png)
 
 ## 2. Ändern
 
@@ -31,6 +35,12 @@ Alle Zeiten sind Millisekunden: `1500` heißt anderthalb Sekunden.
 | Andere Worte | `captions`, die Texte stehen in `texts/de.json` |
 | Den Schmied anders laufen lassen | in `actors` bei `keys` den `offset` oder die Zeit `at` ändern |
 | Funken an anderer Stelle | in `effects` den `point` ändern |
+| Im Bogen um das Feuer fahren | in der Einstellung `"path": "curve"`, bei jedem Schlüssel `"ease": "linear"` |
+| Den Hintergrund unscharf | `"blur": 0.8` an einem Schlüssel, nur in der Grafik „hoch“ |
+| Es wird Abend | `sky`: zwei Schlüssel, `light` von `0.9` nach `0.2` |
+| Ein Logo zeigen | das Bild als Asset eintragen, dann in `pictures` mit `from` und `to` |
+| Den Spieler fragen | `choices` mit zwei Antworten, jede mit einem `event` |
+| Danach ein anderes Level | `"level": "evening", "at": "gate"` |
 | Schwarz ein- und ausblenden | `fades`: `from` 1 und `to` 0 blendet ein |
 
 ![Ein Untertitel mit Sprecher](../images/tutorial/cinematic-caption.png)
