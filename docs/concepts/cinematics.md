@@ -129,6 +129,8 @@ registry.each<runtime::CinematicEnded>(/* genau einmal je Szene, danach löschen
 `CinematicEvent` meldet Ereignisse, `StopCinematic` bricht ab. Hält die Szene die Welt an, kommen Ereignisse erst nach ihrem Ende an. Soll währenddessen
 etwas geschehen, nimm `holdWorld: false`; Tasten und Klicks erreichen das Spiel dann trotzdem nicht.
 
+Solange eine Szene ihre eigene Kamera zeigt, blendet der Player die Wegpfeile (`runtime::RoutePreview`) am Boden aus.
+
 Wer **Kamerareaktionen** unter „Lesen und Sehen“ ausschaltet, sieht ruhige Standbilder statt Fahrten.
 
 ### Im Editor
@@ -165,6 +167,7 @@ fuhgame_player examples/cutscene_demo --once --ticks 1 --pick scene:opening:420 
 
 `scene:ID:TICKS` zeigt die Szene nach so vielen Sechzigstelsekunden, `scene::TICKS` lässt sie weiterlaufen, `scene:skip` überspringt, `scene:choose2` wählt die zweite Antwort,
 `scene:again.ID` zeigt sie wie aus dem Menü. `--audio datei.wav` nimmt den Ton mit auf.
+Mit `--skip-scenes` endet jede überspringbare Szene sofort, ihre nötigen Ereignisse kommen trotzdem. Das ist für automatische Tests gedacht, die das Spiel prüfen und nicht den Film.
 
 ### Messen
 

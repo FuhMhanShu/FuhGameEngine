@@ -502,8 +502,9 @@ CinematicHost::Output CinematicHost::step(entity::Registry& registry, double sec
     }
     if (!clock_.running()) { // the first picture of a scene shows its first moment
         begin(registry, out);
-        if (clock_.running()) carryOut(registry, clock_.advance(0.0), false, out);
-        return out;
+        if (!clock_.running()) return out;
+        if (!skipAll_ || !skippable()) { carryOut(registry, clock_.advance(0.0), false, out); return out; }
+        skip_ = true;
     }
     if (chosen_) {
         if (const auto* choice = clock_.choice(); choice && !again_) {
