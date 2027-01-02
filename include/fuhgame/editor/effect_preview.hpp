@@ -1,6 +1,6 @@
 #pragma once
 
-#include <fuhgame/runtime/effect_pool.hpp>
+#include <fuhgame/runtime/effect_sounds.hpp>
 
 namespace fuhgame::editor {
 
@@ -29,8 +29,23 @@ public:
     /// unchanged; changed references are resolved before starting a new run.
     bool refreshImported(const project::EffectDefinition& definition, const std::filesystem::path& root,
                          const project::Manifest& manifest, std::string& error);
+    /// Like in a game: pictures, models and sounds straight from the project
+    /// files, read again at every start. What cannot be used is in `notes()`.
+    bool startSource(const project::EffectDefinition& definition, const std::filesystem::path& root,
+                     const project::Manifest& manifest, std::string& error);
+    /// Rereads files only when the recipe names other ones than before.
+    bool refreshSource(const project::EffectDefinition& definition, const std::filesystem::path& root,
+                       const project::Manifest& manifest, std::string& error);
+    const std::vector<std::string>& notes() const noexcept { return notes_; }
+    /// Sound of the preview: null = the real output. Before the first start; the device must outlive this.
+    void setAudioDevice(audio::Device* device) noexcept { device_ = device; }
+    const runtime::EffectSounds& sounds() const noexcept { return sounds_; }
     void stop() noexcept;
-    bool setSink(runtime::EffectEventSink* sink) noexcept { return pool_.setSink(sink); }
+    bool setSink(runtime::EffectEventSink* sink) noexcept {
+        if (!pool_.setSink(&sounds_)) return false;
+        sounds_.setNext(sink);
+        return true;
+    }
     bool open() const noexcept { return open_; }
     bool active() const noexcept { return pool_.active(handle_); }
     bool paused() const noexcept { return paused_; }
@@ -55,6 +70,15 @@ private:
     bool startSnapshot(const project::EffectDefinition& definition, AssetSnapshot assets, std::string& error);
     void advanceSeek(unsigned budget) noexcept;
     void fixedTick() noexcept; ///< one fixed step; a recipe with a moving band flies in a circle, standing still it would show nothing
+    bool reusable(const project::EffectDefinition& definition, const project::Manifest& manifest) const;
+    void prepareSounds(const project::EffectDefinition& definition, const std::filesystem::path& root,
+                       const project::Manifest& manifest, bool again);
+    void listen(double seconds) noexcept; ///< mute while paused or scrubbing, and keep the audio engine going
+    audio::Device* device_ = nullptr;
+    runtime::PlayAudio audio_;
+    std::vector<std::string> heard_; ///< the sound assets audio_ was built for
+    std::vector<std::string> notes_;
+    runtime::EffectSounds sounds_; ///< outlives the pool that reports to it
     runtime::EffectPool pool_{1};
     runtime::EffectHandle handle_;
     project::EffectDefinition definition_;

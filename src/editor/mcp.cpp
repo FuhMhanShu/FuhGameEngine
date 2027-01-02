@@ -277,8 +277,10 @@ Json toolCatalog() {
     add("game_play", "Start an isolated play run of the current (unsaved) level; levels without a world use flat ground. Never changes the document.", empty);
     add("quest_list", "List registered quest graph assets and project-relative paths.", empty);
     add("quest_node_catalog", "List built-in and selected native quest node descriptors, ports, fields and extension versions.", empty);
-    add("quest_create", "Create a Start -> Complete quest template in a clean stopped game project, without overwriting. Undoable asset registration; project_save before quest_open.",
-        idSchema);
+    add("quest_create", "Create a quest in a clean stopped game project, without overwriting: Start -> Complete, or a template from quest_templates, or a global rule (event, optionally the action it causes, once default true). Undoable asset registration; project_save before quest_open.",
+        schema(obj({{"id",id},{"template",id},{"event",id},{"action",id},{"once",boolType}}),arr({str("id")})));
+    add("quest_templates", "Templates for quest_create, also every quest of the game as quest:<id>, plus the events and actions a global rule can use.", empty);
+    add("quest_overview", "All quests together, the open draft as it is now: rules (automatic starts in words), links (which quest sets off, runs, waits for or reads what another one changes: subquest, event, ending, state, value), unstarted quests, and the picture with places.", empty);
     add("quest_open", "Open a registered quest by asset ID; refuses to discard unsaved changes.",
         schema(obj({{"asset",id}}),arr({str("asset")})));
     add("quest_inspect", "Read the open quest graph and draft dirty/undo/redo state.", empty);
@@ -319,20 +321,22 @@ Json toolCatalog() {
         schema(obj({{"definition",obj({{"type",str("object")}})}}),arr({str("definition")})));
     add("effect_set_timeline", "Set total duration in seconds (0.001..600) and looping atomically. Existing layer windows are unchanged; shortening past a layer end is rejected. One undo step; no file write.",
         schema(obj({{"duration",number(0.001,600)},{"loop",boolType}}),arr({str("duration"),str("loop")})));
-    add("effect_patch_layer", "Edit a layer by stable ID (intensity, size, timing, color, asset, emitter parameters or light intensityCurve [progress,factor] keys). Partial emitter fields merge; null removes asset/emitter; [] clears a light curve. One undo step; no file write.",
+    add("effect_patch_layer", "Edit a layer by stable ID (intensity, size, timing, color, asset, emitter parameters, sound {pitch 0.5..2, loop} of a sound layer, or light intensityCurve [progress,factor] keys). Partial emitter and sound fields merge; null removes asset/emitter/sound; for a sound layer intensity is the loudness and size the metres of full loudness; [] clears a light curve. One undo step; no file write.",
         schema(obj({{"layer",id},{"changes",obj({{"type",str("object")}})}}),arr({str("layer"),str("changes")})));
-    add("effect_add_layer", "Append a layer covering the recipe duration with a unique stable ID. Particles, light and trail are reference-free; trail starts with a two-point ribbon. Decal requires a compatible registered image asset ID; asset is forbidden for the other starters. One undo step; no file write.",
-        schema(obj({{"id",id},{"kind",enumOf({str("particles"),str("light"),str("trail"),str("decal")})},{"asset",id}}),arr({str("id"),str("kind")})));
+    add("effect_add_layer", "Append a layer covering the recipe duration with a unique stable ID. Particles, light and trail are reference-free; trail starts with a two-point ribbon. Decal, mesh and sound require a registered picture, model or sound asset ID (effect_asset_import registers one); asset is forbidden for the other starters. One undo step; no file write.",
+        schema(obj({{"id",id},{"kind",enumOf({str("particles"),str("light"),str("trail"),str("decal"),str("mesh"),str("sound")})},{"asset",id}}),arr({str("id"),str("kind")})));
     add("effect_remove_layer", "Remove a layer by stable ID (including the last layer). One undo step; no file write.",
         schema(obj({{"layer",id}}),arr({str("layer")})));
     add("effect_move_layer", "Move a layer by stable ID to its final zero-based index (0..layer count minus 1). One undo step for a change; no file write.",
         schema(obj({{"layer",id},{"index",integer(0,63)}}),arr({str("layer"),str("index")})));
+    add("effect_asset_import", "Register a picture (.png, .jpg), model (.glb, .gltf) or sound (.ogg, .wav, .sound.json) that is already inside the project folder for use in effect layers. Checks that an effect can use it, saves the registration at once and keeps an open effect draft. id defaults to the file name; a file that is registered already returns its asset. Undoable registration.",
+        schema(obj({{"path",id},{"id",id}}),arr({str("path")})));
     add("effect_undo", "Undo one edit in the open effect recipe (not level history).", empty);
     add("effect_redo", "Redo one edit in the open effect recipe (not level history).", empty);
     add("effect_save", "Explicitly save the valid recipe to its registered project file; refuses external changes.", empty);
     add("effect_close", "Close the open recipe. Only discard=true explicitly discards unsaved edits.",
         schema(obj({{"discard",boolType}}),arr({str("discard")})));
-    add("effect_preview_start", "Start or restart the isolated open draft at time zero; works before saving. Refuses a running game.", empty);
+    add("effect_preview_start", "Start or restart the isolated open draft at time zero; works before saving. Rereads pictures, models and sounds from the project; notes names what could not be used. Refuses a running game.", empty);
     add("effect_preview_stop", "Close the transient effect preview without changing the draft.", empty);
     add("effect_preview_pause", "Pause or resume the active preview without advancing gameplay.",
         schema(obj({{"paused",boolType}}),arr({str("paused")})));

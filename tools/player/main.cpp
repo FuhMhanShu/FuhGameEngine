@@ -229,6 +229,7 @@ struct GameRun {
     std::string comfort;                           ///< --comfort: the same for reading and seeing
     std::string graphics;                          ///< --graphics: options of the picture, on top of the kept ones
     project::SimplifyCache simplifier;             ///< how meshes were simplified on an earlier start
+    bool effectAssets = true;                      ///< --no-effect-assets: recipes without pictures and models
     bool useImportedEffectCache = false;           ///< Explicit diagnostic mode, not a requirement for exports.
     bool replayEffectPreview = false;             ///< Once-only renderer resource reuse diagnostic.
 };
@@ -426,6 +427,7 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     worldAudio.combat = true;
     worldAudio.dungeon = level.world && level.world->kind == project::LevelWorldKind::Dungeon;
     worldAudio.game = run.audio;
+    worldAudio.sounds = project::effectSoundAssets(root, manifest);
     if (!playAudio.nextLevel(audioSources, worldAudio) && !playAudio.build(root, manifest, audioSources, once ? &silentDevice : nullptr, error, worldAudio)) {
         std::cerr << "Cannot start the sounds: " << error << '\n'; return 1;
     }
@@ -1015,17 +1017,22 @@ int runLevel(fuhgame::Application& application, const std::filesystem::path& roo
     run.simplifier.save();
     auto& effectParticles = run.kept->effectParticles;
     runtime::EffectMeshDraws effectMeshes;
+    runtime::EffectSounds effectSounds;
+    effectSounds.setNext(&effectParticles);
+    effectSounds.setAudio(&playAudio);
     runtime::EffectPool effects; // destroyed before its context-owned sink
     // Decide before any window starts; Standard must never borrow decal textures.
     effectParticles.setDecalPresentationEnabled(high && high->decalsEnabled());
     effectParticles.forgetTrails();
-    effects.setSink(&effectParticles);
+    effects.setSink(&effectSounds);
     if (std::any_of(manifest.assets.begin(), manifest.assets.end(), [](const auto& asset) {
             return project::isEffectPath(asset.path);
         }) && !(run.useImportedEffectCache ? effects.loadImportedCatalog(root, manifest, error) :
-                                            effects.loadCatalog(root, manifest, error))) {
+                                            effects.loadCatalog(root, manifest, error, run.effectAssets))) {
         std::cerr << "Cannot load effects: " << error << '\n'; return 1;
     }
+    for (const auto& note : effects.notes()) std::cerr << "Effect asset left out: " << note << '\n';
+    for (const auto& note : playAudio.notes()) std::cerr << "Effect sound left out: " << note << '\n';
     // Compile and allocate common particle/ribbon resources before the first
     // combat action, rather than in a gameplay frame. Keep them between levels.
     if (!once && effects.recipeCount() && runtime::isOn(graphics, "particles")) {
@@ -3670,7 +3677,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     std::vector<fuhgame::host::BenchmarkStage> stages; ///< --benchmark-stages
     std::string reportFile;
     std::string graphicsText, comfortText, languageText; ///< --language ID: for this start
-    bool useImportedEffectCache = false, replayEffectPreview = false;
+    bool useImportedEffectCache = false, replayEffectPreview = false, effectAssets = true;
     std::vector<EffectPreview> previews;
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];
@@ -3709,6 +3716,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
             }
         }
         else if (argument == "--effect-cache") useImportedEffectCache = true;
+        else if (argument == "--no-effect-assets") effectAssets = false;
         else if (argument == "--effect-replay") replayEffectPreview = true;
         else if (argument == "--mode" && index + 1 < argc) wantedMode = argv[++index];
         else if (argument == "--language" && index + 1 < argc) languageText = argv[++index];
@@ -3744,7 +3752,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     }
     if (badArguments || (!menuShot.empty() && !once) || (replayEffectPreview && (!once || previews.empty())))
         badArguments = true, root.clear();
-    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--once] [--screenshot FILE.ppm] [--loading-shot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics|mode] [--comfort textsize=115,clearcolours=on,flashes=off,camerareactions=off] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--language ID] [--mode ID] [--quest ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
+    if (root.empty()) { std::cerr << "Usage: fuhgame_player [PROJECT_DIR] [--quality standard|high] [--style plain|comic] [--comic PERCENT] [--object-lod 1|2|3] [--savings 0|1|2|3|4] [--megapixels LIMIT] [--benchmark FRAMES] [--benchmark-stages all|NAME[,NAME]] [--report FILE.json] [--effect-cache] [--no-effect-assets] [--once] [--screenshot FILE.ppm] [--loading-shot FILE.ppm] [--no-hud] [--size 1600x900] [--menu title|pause|graphics|mode] [--comfort textsize=115,clearcolours=on,flashes=off,camerareactions=off] [--graphics NAME=on|off[,NAME=...]] [--level ID] [--language ID] [--mode ID] [--quest ID] [--pick ID] [--ticks N] [--audio FILE.wav] [--effect ASSET X Y Z] [--effect-replay]\n"
                                      "Without PROJECT_DIR the folder game/ next to the player is used.\n"; return 2; }
 
     // The same validated documents and world builder as the editor.
@@ -3819,6 +3827,7 @@ int fuhgame::host::runPlayer(int argc, char** argv, project::NativeModuleCatalog
     run.audio = &audioDefinition;
     run.audioFile = audioFile;
     run.useImportedEffectCache = useImportedEffectCache;
+    run.effectAssets = effectAssets;
     run.replayEffectPreview = replayEffectPreview;
     if (hasGame) { run.game = &gameProject.game; run.state = &gameState; gameState.reset(gameProject.game); }
 

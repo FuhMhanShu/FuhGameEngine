@@ -19,11 +19,11 @@ public:
     const std::string& assetId() const noexcept { return assetId_; }
     const std::string& relativePath() const noexcept { return relativePath_; }
     void reset();
-    /// Create a complete Start -> Complete template without overwriting a file.
+    /// Create a quest without overwriting a file: `definition`, or Start -> Complete if it is null.
     /// Output manifest contains the staged registration, but is not saved.
     static bool createTemplate(const std::filesystem::path& root, const project::Manifest& manifest,
                                const project::QuestNodeRegistry& registry, const std::string& id,
-                               project::Manifest& output, std::string& error);
+                               project::Manifest& output, std::string& error, const fuhglgraphics::io::Json& definition = {});
     bool call(const std::filesystem::path& root, const project::Manifest& manifest,
               const project::QuestNodeRegistry& registry, const std::string& tool,
               const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result,

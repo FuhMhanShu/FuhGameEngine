@@ -91,6 +91,15 @@ struct EffectRibbon {
     }
 };
 
+/// Only for sound layers. The layer's intensity is the loudness (1 = as
+/// recorded), its size the distance in metres up to which it stays that loud.
+struct EffectSound {
+    static constexpr double minPitch = 0.5, maxPitch = 2.0;
+    double pitch = 1.0; ///< Playback speed.
+    bool loop = false;  ///< Repeat until the layer ends; seamless across a looping effect.
+    bool operator==(const EffectSound& other) const noexcept { return pitch == other.pitch && loop == other.loop; }
+};
+
 /// Reference-free, visible starting path for explicit authoring actions.
 inline EffectRibbon starterEffectRibbon() {
     return {{{-1.0, 0.5, 0.0}, {1.0, 0.5, 0.0}}, 0.2, EffectBlend::Alpha};
@@ -127,6 +136,7 @@ struct EffectLayer {
     /// One-shot births per cycle; independent of continuous emission and intensity.
     std::vector<EffectSpawnBurst> bursts{};
     std::optional<EffectRibbon> ribbon{}; ///< Static trail/beam; absent preserves legacy metadata-only trail.
+    EffectSound sound{};                  ///< Only for sound layers; defaults play the asset once.
 
     bool operator==(const EffectLayer& other) const noexcept {
         return id == other.id && kind == other.kind && start == other.start &&
@@ -135,7 +145,7 @@ struct EffectLayer {
                emitter == other.emitter && intensityCurve == other.intensityCurve &&
                emissionCurve == other.emissionCurve && sizeOverLife == other.sizeOverLife &&
                alphaOverLife == other.alphaOverLife && colorOverLife == other.colorOverLife &&
-               bursts == other.bursts && ribbon == other.ribbon;
+               bursts == other.bursts && ribbon == other.ribbon && sound == other.sound;
     }
 };
 
@@ -203,6 +213,10 @@ bool makeEffectTemplate(const std::string& preset, const std::string& name,
 bool createEffectTemplateAsset(const std::filesystem::path& root, const Manifest& manifest,
                                const std::string& id, const std::string& name, const std::string& preset,
                                Manifest& output, std::string& error);
+/// Asset IDs of every sound layer of the registered recipes, without
+/// duplicates: what a host prepares before the first effect starts.
+/// Unreadable recipes are left out; loading the catalog reports them.
+std::vector<std::string> effectSoundAssets(const std::filesystem::path& root, const Manifest& manifest);
 /// Check every registered VFX recipe before a project can be played/exported.
 bool validateEffectAssets(const std::filesystem::path& root, const Manifest& manifest, std::string& error);
 

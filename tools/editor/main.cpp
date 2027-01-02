@@ -469,7 +469,7 @@ public:
         buildPage_ = 7; buildEffectTab(); buildEffectCreateTab(); buildEffectStructureTab(); buildEffectTimelineTab(); buildEffectCurveTab(); buildEffectBurstTab(); buildEffectRibbonTab(); buildEffectReferenceTab();
         buildPage_ = 8; buildMeshTab(); buildMeshMarksTab();
         buildPage_ = 9; buildSoundTab();
-        buildPage_ = 10; buildQuestTab(); buildQuestGraph(); buildConditionTab(); buildPredicateTab(); buildFactTab();
+        buildPage_ = 10; buildQuestTab(); buildQuestGraph(); buildQuestOverview(); buildConditionTab(); buildPredicateTab(); buildFactTab();
         showTab(0);
 
         // Bottom: plain-language messages; commands for advanced users.
@@ -492,7 +492,7 @@ public:
         for (auto* p : {treePanel_, assetsPanel_}) editor_style::adaptPanel(*p, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*objectTab_, uiRoot, 1.3f, true);
         editor_style::adaptPanel(*nativeTab_, uiRoot);
-        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, meshMarksTab_, soundTab_, questTab_, conditionTab_, predicateTab_, factTab_, help_, consolePanel_})
+        for (auto* p : {generator_, geoTab_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, meshMarksTab_, soundTab_, questTab_, overviewTab_, conditionTab_, predicateTab_, factTab_, help_, consolePanel_})
             editor_style::adaptPanel(*p, uiRoot);
         refresh();
         say("Willkommen! Ziehe einen Baustein in die 3D-Ansicht oder baue im Reiter \"Welt\" einen Dungeon.\n"
@@ -612,6 +612,7 @@ public:
         const auto viewportContent = viewPanel_->contentArea(viewPanel_->rect);
         view_->rect = {0, 0, viewportContent.w, viewportContent.h};
         questPanel_.view().rect = view_->rect;
+        overview_->rect = view_->rect;
         const auto viewportPanel = layout.view();
         float toolX=viewportContent.x+6.f;
         const float toolWidths[]={76.f,90.f,74.f,68.f,79.f};
@@ -637,7 +638,7 @@ public:
         // Pages scroll below their reference height rather than squeezing rows together.
         toolBox_->minPageHeight = 460.f;
         uiRoot.layout();
-        for (auto* panel : {treePanel_, assetsPanel_, questRun_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, meshMarksTab_, questTab_, conditionTab_, predicateTab_, factTab_, help_})
+        for (auto* panel : {treePanel_, assetsPanel_, questRun_, viewPanel_, consolePanel_, objectTab_, nativeTab_, generator_, roomsTab_, thingsTab_, gameTab_, jointTab_, jointGeometryTab_, servoTab_, breakTab_, physicsTab_, colliderTab_, materialTab_, physicsDebugTab_, physicsCheckTab_, logicTab_, effectTab_, effectCreateTab_, effectStructureTab_, effectTimelineTab_, effectCurveTab_, effectBurstTab_, effectRibbonTab_, effectReferenceTab_, meshTab_, meshMarksTab_, questTab_, overviewTab_, conditionTab_, predicateTab_, factTab_, help_})
             panel->fontScale = editor_style::typography(1.25f, uiRoot.scale, panel->rect.w / 282.f, 1.f);
         uiRoot.theme.fontScale = editor_style::typography(1.25f, uiRoot.scale);
 
@@ -712,7 +713,7 @@ public:
         auto& preview = session_.effectPreview();
         preview.update(dt);
         refreshPreviewControls();
-        viewPanel_->title = questPanel_.visible() ? "QUEST-GRAPH" : preview.open() ? "EFFEKT-VORSCHAU" : meshStageOpen() ? "MESH-VORSCHAU" : "3D-ANSICHT";
+        viewPanel_->title = questPanel_.visible() ? "QUEST-GRAPH" : overview_->visible ? "QUESTS IM ÜBERBLICK" : preview.open() ? "EFFEKT-VORSCHAU" : meshStageOpen() ? "MESH-VORSCHAU" : "3D-ANSICHT";
         viewport_.framebuffer.bind();
         if (preview.open()) renderEffectStage(pixelWidth, pixelHeight);
         else if (meshStageOpen()) { effectMeshes_.clear(); renderMeshStage(pixelWidth, pixelHeight, dt); }
@@ -888,6 +889,11 @@ public:
             auto kind = dot == std::string::npos ? std::string() : path.substr(dot);
             for (auto& c : kind) c = char(std::tolower(static_cast<unsigned char>(c)));
             const bool sound = kind == ".ogg" || kind == ".wav";
+            if (tab_ == 7 && !effectSnapshot_.at("asset").str.empty()) { // an open effect takes the file
+                if (!effectStructureTab_->visible && !effectReferenceTab_->visible) { effectTab_->visible = false; effectStructureTab_->visible = true; refreshEffectTab(); suggestEffectLayerId(); }
+                importEffectFile(path);
+                continue;
+            }
             showTab(sound ? 9 : 8);
             if (sound) importSound(path); else importMesh(path, false);
         }
@@ -1319,6 +1325,7 @@ public:
         if (effectRibbonTab_->visible && axis == 52) field=effectRibbonWidth_;
         if (effectRibbonTab_->visible && axis == 53) field=effectRibbonSeekTime_;
         if (questTab_->visible && axis == 54) field=questNewId_;
+        if (overviewTab_->visible && axis == 54) field=overviewId_;
         if (questTab_->visible && axis == 55) field=questField_;
         if (conditionTab_->visible && axis == 56) field=conditionLeft_;
         if (conditionTab_->visible && axis == 57) field=conditionRight_;
@@ -1509,6 +1516,10 @@ private:
     ui::ListBox *effectAssets_ = nullptr, *effectLayers_ = nullptr;
     ui::Label *effectStatus_ = nullptr, *effectColor_ = nullptr;
     std::array<ui::LineEdit*, 3> effectFields_{};
+    std::array<ui::Label*, 3> effectFieldLabels_{};
+    ui::Button *effectSoundLoop_ = nullptr, *effectAddMesh_ = nullptr, *effectAddSound_ = nullptr;
+    ui::LineEdit* effectFile_ = nullptr;
+    ui::Label* effectReferenceNote_ = nullptr;
     std::array<ui::Button*, 3> effectColors_{};
     ui::Button *effectOpen_ = nullptr, *effectApply_ = nullptr, *effectUndo_ = nullptr,
                *effectRedo_ = nullptr, *effectSave_ = nullptr, *effectClose_ = nullptr, *effectDiscard_ = nullptr;
@@ -1746,6 +1757,7 @@ private:
         soundTab_->visible = index == 9;
         if (index == 9) refreshSoundTab();
         questTab_->visible = index == 10;
+        showOverview(false);
         showQuestGraph(false);
         conditionTab_->visible = false;
         predicateTab_->visible = factTab_->visible = false;
@@ -1836,11 +1848,156 @@ private:
         questGuard_->tooltip="Fügt einen Guard mit wahr-, falsch- und Fehlerpfad ein.";
         questCondition_=&button(pane,{136,439,130,25},"Bedingung öffnen",[this]{ openConditionTab(); });
         questGraph_=&button(pane,{160,103,106,21},"Graph öffnen",[this]{ openQuestGraph(); });
+        button(pane,{0,467,266,25},"Regeln und Übersicht",[this]{ openQuestOverview(); })
+            .tooltip="Was startet von selbst, welche Quest hängt von welcher ab? Dazu Vorlagen für neue Quests.";
         questGraph_->tooltip="Zeigt die Quest als Graph über der 3D-Ansicht, mit Formular und Testlauf.";
         questAssets_->selected.onChanged().connect([this]{ if (!refreshing_) refreshQuestControls(); });
         questNodes_->selected.onChanged().connect([this]{ if (!refreshing_) refreshQuestControls(); });
         questEdges_->selected.onChanged().connect([this]{ if (!refreshing_) refreshQuestControls(); });
     }
+    /// QE-12: all quests together. Left the whole game as a picture, right its
+    /// automatic starts, the ties between quests and a start for new ones.
+    void buildQuestOverview() {
+        auto& pane=tabPanel("QUESTS IM ÜBERBLICK"); overviewTab_=&pane;
+        overview_=&viewPanel_->add<editor_quest::GraphView>();
+        overview_->visible=false;
+        overview_->caption="Ein Pfeil heißt: löst aus oder verändert.";
+        overview_->nodeChosen=[this](const std::string& id){ overview_->selectedNode=id; overview_->selectedEdge.clear(); fillOverviewLists(); };
+        overview_->edgeChosen=[this](const std::string& id){ overview_->selectedEdge=id; };
+        const auto list=[&](float y,float height) {
+            auto& box=pane.add<ui::ListBox>(); box.rect={0,y,266,height};
+            box.itemHeight=19; box.fontScale=1.f; return &box;
+        };
+        const auto choice=[&](ui::Rect rect) {
+            auto& box=pane.add<editor_style::ComboBox>(); box.rect=rect; box.fontScale=1.f; box.maxVisibleItems=10; return &box;
+        };
+        button(pane,{0,0,130,25},"Zurück zu Quests",[this]{ closeQuestOverview(); });
+        overviewOpen_=&button(pane,{136,0,130,25},"Quest zeigen",[this]{ openFromOverview(overview_->selectedNode); });
+        overviewOpen_->tooltip="Öffnet die gewählte Quest als Graph.";
+        addLabel(pane,{0,30,266,18},"Startet von selbst:",1.f);
+        overviewRules_=list(49,82);
+        const auto tell=[this](const ui::ListBox& box) { // the whole sentence: the lists are narrow
+            const int row=box.selected.get();
+            if (!refreshing_ && row>=0 && std::size_t(row)<box.items.size()) overview_->caption=box.items[std::size_t(row)];
+        };
+        overviewRules_->selected.onChanged().connect([this,tell]{ tell(*overviewRules_); });
+        overviewRules_->activated.connect([this]{ openRule(); });
+        overviewRule_=&button(pane,{0,134,266,25},"Regel bearbeiten",[this]{ openRule(); });
+        overviewRule_->tooltip="Öffnet den Startknoten dieser Quest: Ereignis, Bedingung, einmal oder immer wieder.";
+        overviewTies_=&addLabel(pane,{0,164,266,18},"Zusammenhänge:",1.f);
+        overviewLinks_=list(183,101);
+        overviewLinks_->selected.onChanged().connect([this,tell]{ tell(*overviewLinks_); });
+        addLabel(pane,{0,290,80,18},"Neue Quest",1.f);
+        overviewId_=&pane.add<ui::LineEdit>(); overviewId_->rect={90,287,176,25}; overviewId_->maxLength=64; overviewId_->fontScale=1.f;
+        overviewId_->placeholder="Name, z. B. suche"; overviewId_->tooltip="Kleine Buchstaben, Ziffern und Bindestriche.";
+        overviewTemplate_=choice({0,316,266,25});
+        overviewCreate_=&button(pane,{0,344,266,25},"Aus Vorlage anlegen",[this] {
+            const int row=overviewTemplate_->selected.get();
+            if (row<0 || std::size_t(row)>=overviewTemplateIds_.size()) return;
+            auto args=objectJson(); args.obj["template"]=stringJson(overviewTemplateIds_[std::size_t(row)]);
+            createFromOverview(std::move(args),"");
+        });
+        addLabel(pane,{0,376,266,18},"Oder als Regel: Wenn ... dann ...",1.f);
+        overviewEvent_=choice({0,395,266,25});
+        overviewAction_=choice({0,423,266,25});
+        overviewOnce_=&pane.add<ui::Checkbox>(); overviewOnce_->rect={0,452,100,24}; overviewOnce_->label="Nur einmal"; overviewOnce_->fontScale=1.f; overviewOnce_->checked=true;
+        overviewAddRule_=&button(pane,{104,452,162,25},"Regel anlegen",[this] {
+            const int event=overviewEvent_->selected.get(), action=overviewAction_->selected.get();
+            if (event<0 || std::size_t(event)>=overviewEventIds_.size()) return;
+            auto args=objectJson(); args.obj["event"]=stringJson(overviewEventIds_[std::size_t(event)]);
+            if (action>0 && std::size_t(action)<=overviewActionIds_.size()) args.obj["action"]=stringJson(overviewActionIds_[std::size_t(action-1)]);
+            Json once; once.type=Json::Type::Bool; once.boolean=overviewOnce_->checked.get(); args.obj["once"]=once;
+            createFromOverview(std::move(args),"start");
+        });
+        overviewAddRule_->tooltip="Legt eine kleine Quest an, die nur diese Regel enthält. Genaueres trägst du danach im Graphen ein.";
+    }
+    void createFromOverview(Json args,const std::string& node) {
+        const auto id=overviewId_->text.get();
+        args.obj["id"]=stringJson(id);
+        if (!invoke("quest_create",args) || !command("project_save")) return;
+        overviewId_->text=std::string{};
+        openFromOverview(id,node);
+    }
+    void openRule() {
+        const int row=overviewRules_->selected.get();
+        const auto& rules=overviewState_.at("rules").arr;
+        if (row>=0 && std::size_t(row)<rules.size()) {
+            const auto quest=rules[std::size_t(row)].at("quest").str;
+            openFromOverview(quest,"start");
+        }
+    }
+    void openFromOverview(const std::string& id,const std::string& node=std::string{}) {
+        if (id.empty()) return;
+        if (questSnapshot_.at("asset").str!=id) {
+            auto args=objectJson(); args.obj["asset"]=stringJson(id);
+            if (!invoke("quest_open",args)) return; // an unsaved quest stays open, the message says so
+        }
+        showOverview(false); openQuestGraph();
+        if (node.empty()) return;
+        questPanel_.view().nodeChosen(node);
+        questPanel_.chooseField("quest.triggers.0.event.id");
+    }
+    void showOverview(bool on) {
+        overviewTab_->visible=overview_->visible=on;
+        treePanel_->visible=assetsPanel_->visible=!on;
+        for (auto* control : {resetView_, focusView_, zoomIn_, zoomOut_}) control->visible=!on;
+    }
+    void openQuestOverview() { questTab_->visible=false; showOverview(true); toolBox_->page(10).scrollY=0.f; refreshOverview(); overview_->fit(); }
+    void closeQuestOverview() { showOverview(false); questTab_->visible=true; refreshQuestTab(); }
+    void refreshOverview() {
+        Json state, choices; std::string error;
+        overviewState_={};
+        if (session_.call("quest_overview",objectJson(),state,error)) overviewState_=std::move(state);
+        else say("Die Quests lassen sich nicht lesen: "+error);
+        overview_->show(overviewState_.at("picture"),overviewState_.at("places"));
+        overview_->warned.clear();
+        for (const auto& id : overviewState_.at("unstarted").arr) overview_->warned.insert(id.str);
+        const auto keep=[](ui::ComboBox& box,std::vector<std::string> items,int first) {
+            const int row=box.selected.get();
+            box.items=std::move(items);
+            box.selected=box.items.empty()?-1:row>=0 && row<int(box.items.size())?row:std::min(first,int(box.items.size())-1);
+        };
+        if (session_.call("quest_templates",objectJson(),choices,error)) {
+            std::vector<std::string> names, events, actions{"dann: nur die Quest starten"};
+            overviewTemplateIds_.clear(); overviewEventIds_.clear(); overviewActionIds_.clear();
+            for (const auto& item : choices.at("templates").arr) { overviewTemplateIds_.push_back(item.at("id").str); names.push_back(item.at("name").str); }
+            for (const auto& item : choices.at("events").arr) { overviewEventIds_.push_back(item.str); events.push_back("Wenn: "+item.str); }
+            for (const auto& item : choices.at("actions").arr) { overviewActionIds_.push_back(item.str); actions.push_back("dann: "+item.str); }
+            keep(*overviewTemplate_,std::move(names),1); keep(*overviewEvent_,std::move(events),0); keep(*overviewAction_,std::move(actions),0);
+        }
+        const bool editable=!session_.play().running() && !session_.dirty() && !session_.manifest().game.empty();
+        overviewCreate_->enabled=overviewAddRule_->enabled=overviewId_->enabled=editable;
+        fillOverviewLists();
+    }
+    void fillOverviewLists() {
+        const auto& chosen=overview_->selectedNode;
+        overviewRules_->items.clear();
+        for (const auto& rule : overviewState_.at("rules").arr) overviewRules_->items.push_back(rule.at("text").str);
+        if (overviewRules_->items.empty()) overviewRules_->selected=-1;
+        else if (overviewRules_->selected.get()<0 || overviewRules_->selected.get()>=int(overviewRules_->items.size())) overviewRules_->selected=0;
+        overviewRule_->enabled=!overviewRules_->items.empty() && !session_.play().running();
+        overviewOpen_->enabled=!chosen.empty() && !session_.play().running();
+        overviewTies_->text=chosen.empty()?"Zusammenhänge:":"Zusammenhänge von "+chosen+":";
+        overviewLinks_->items.clear();
+        for (const auto& link : overviewState_.at("links").arr) {
+            const auto& from=link.at("from").str; const auto& to=link.at("to").str; const auto& kind=link.at("kind").str; const auto& via=link.at("via").str;
+            if (!chosen.empty() && from!=chosen && to!=chosen) continue;
+            overviewLinks_->items.push_back(kind=="subquest"?from+" enthält "+to:kind=="event"?from+" meldet "+via+" an "+to:
+                kind=="ending"?to+" wartet auf das Ende von "+from:kind=="state"?to+" fragt nach "+from:from+" ändert "+via+" für "+to);
+        }
+        for (const auto& id : overviewState_.at("unstarted").arr)
+            if (chosen.empty() || id.str==chosen) overviewLinks_->items.push_back(id.str+": nichts startet diese Quest");
+    }
+    ui::Panel* overviewTab_ = nullptr;
+    editor_quest::GraphView* overview_ = nullptr;
+    ui::ListBox *overviewRules_ = nullptr, *overviewLinks_ = nullptr;
+    ui::Label* overviewTies_ = nullptr;
+    ui::LineEdit* overviewId_ = nullptr;
+    ui::ComboBox *overviewTemplate_ = nullptr, *overviewEvent_ = nullptr, *overviewAction_ = nullptr;
+    ui::Checkbox* overviewOnce_ = nullptr;
+    ui::Button *overviewOpen_ = nullptr, *overviewRule_ = nullptr, *overviewCreate_ = nullptr, *overviewAddRule_ = nullptr;
+    std::vector<std::string> overviewTemplateIds_, overviewEventIds_, overviewActionIds_;
+    Json overviewState_;
     void buildQuestGraph() {
         auto& pane=tabPanel("QUEST-GRAPH");
         auto& run=panel({12,68,250,542},"TESTLAUF"); questRun_=&run;
@@ -2911,6 +3068,10 @@ private:
             openEffectCurve(editor_effect::CurveTarget::LayerTime);
         });
         effectCurveOpen_->tooltip = "Lichtstärke oder Geburtenrate im Schichtfenster bearbeiten.";
+        effectSoundLoop_ = &button(pane,{0,196,266,26},"Klang wiederholen: nein",[this] {
+            if (const auto* layer = selectedEffectLayer()) patchEffectLayer(editor_effect::soundLoopPatch(!editor_effect::soundLoops(*layer)));
+        });
+        effectSoundLoop_->tooltip = "Ja: Der Klang läuft, bis die Schicht endet, zum Beispiel ein Knistern. Nein: Er spielt einmal.";
         effectColorCurveOpen_ = &button(pane,{136,196,130,26},"Farbkurve",[this] {
             openEffectCurve(editor_effect::CurveTarget::ParticleColor);
         });
@@ -2937,13 +3098,13 @@ private:
             effectTab_->visible=false; effectReferenceTab_->visible=true;
             refreshEffectTab();
         });
-        effectReferenceOpen_->tooltip="Registrierte, zur Schicht passende Texturen oder 3D-Modelle auswählen.";
+        effectReferenceOpen_->tooltip="Bild, 3D-Modell oder Klang der Schicht auswählen oder aus einer Datei holen.";
         const char* labels[] = {"Stärke", "Größe", "Partikel/s"};
         const char* tips[] = {"Stärke: 0 bis 100", "Größe: 0.001 bis 1000",
                               "Geburten pro Sekunde (0 bis 1000), vor Multiplikation mit Stärke"};
         for (std::size_t i = 0; i < effectFields_.size(); ++i) {
             const float y = 284.f + float(i)*29.f;
-            addLabel(pane,{0,y+4,130,18},labels[i],1.f);
+            effectFieldLabels_[i] = &addLabel(pane,{0,y+4,130,18},labels[i],1.f);
             auto& field = pane.add<ui::LineEdit>(); effectFields_[i] = &field;
             field.rect = {138,y,128,26}; field.maxLength = 24;
             field.selectAllOnFocus = true; field.tooltip = tips[i];
@@ -3034,18 +3195,23 @@ private:
         effectStructureUndo_ = &button(pane,{0,405,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
         effectStructureRedo_ = &button(pane,{136,405,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
         effectStructureSave_ = &button(pane,{0,435,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
-        addLabel(pane,{0,288,266,18},"Decal: registriertes Bild wählen",1.f);
+        addLabel(pane,{0,288,266,18},"Aus Datei: Bild, Modell oder Klang",1.f);
         effectDecalAssets_ = &pane.add<ui::ListBox>();
         effectDecalAssets_->rect = {0,308,266,63};
         effectDecalAssets_->itemHeight = 21; effectDecalAssets_->fontScale = 1.f;
         effectDecalAssets_->selected.onChanged().connect([this] {
             if (!refreshing_) refreshStructureButtons();
         });
-        effectAddDecal_ = &button(pane,{0,375,266,26},"+ Decal", [this] {
+        const auto addFile = [this](const char* kind) {
             const int row = effectDecalAssets_->selected.get();
             if (row >= 0 && std::size_t(row) < effectDecalAssetIds_.size())
-                addEffectLayer("decal", effectDecalAssetIds_[std::size_t(row)]);
-        });
+                addEffectLayer(kind, effectDecalAssetIds_[std::size_t(row)]);
+        };
+        effectAddDecal_ = &button(pane,{0,375,86,26},"+ Decal",[addFile]{ addFile("decal"); });
+        effectAddMesh_ = &button(pane,{90,375,86,26},"+ Mesh",[addFile]{ addFile("mesh"); });
+        effectAddMesh_->tooltip = "Das gewählte 3D-Modell als Schicht im Entwurf anlegen.";
+        effectAddSound_ = &button(pane,{180,375,86,26},"+ Klang",[addFile]{ addFile("sound"); });
+        effectAddSound_->tooltip = "Den gewählten Klang als Schicht im Entwurf anlegen. Er folgt dem Effekt.";
         effectAddDecal_->tooltip = "Marke mit dem gewählten Bild im Entwurf anlegen. Nur High-Player projiziert Decals.";
     }
     // C.1: time windows already exist in the v1 recipe and the Player.
@@ -3528,7 +3694,34 @@ private:
         effectReferenceUndo_=&button(pane,{0,302,130,26},"Effekt zurück",[this]{ invoke("effect_undo",objectJson()); });
         effectReferenceRedo_=&button(pane,{136,302,130,26},"Effekt wiederholen",[this]{ invoke("effect_redo",objectJson()); });
         effectReferenceSave_=&button(pane,{0,334,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
-        addLabel(pane,{0,370,266,18},"Import und Cache separat prüfen.",1.f);
+        addLabel(pane,{0,372,266,18},"Neue Datei (PNG, JPG, GLB, OGG, WAV):",1.f);
+        effectFile_=&pane.add<ui::LineEdit>(); effectFile_->rect={0,392,266,26}; effectFile_->maxLength=1024; effectFile_->fontScale=1.f;
+        effectFile_->placeholder="Pfad zur Datei"; effectFile_->tooltip="Oder zieh die Datei einfach in das Fenster.";
+        button(pane,{0,424,130,26},"Importieren",[this]{ importEffectFile(effectFile_->text.get()); })
+            .tooltip="Holt die Datei ins Projekt und gibt sie der Schicht, wenn sie passt.";
+        button(pane,{136,424,130,26},"Neu laden",[this]{ invoke("effect_preview_start",objectJson()); refreshReferenceNote(); })
+            .tooltip="Liest alle Dateien des Effekts neu und startet die Vorschau. Gut nach einer Änderung im Malprogramm.";
+        effectReferenceNote_=&addLabel(pane,{0,456,266,18},"",1.f);
+    }
+    void importEffectFile(const std::string& path) {
+        if (path.empty()) { say("Trag den Pfad einer Datei ein oder zieh sie in das Fenster."); return; }
+        Json result; std::string error;
+        const bool ok=session_.importEffectFile(std::filesystem::u8path(path),result,error);
+        report("effect_asset_import",ok,result,error);
+        refresh();
+        if (!ok) return;
+        effectFile_->text=std::string{};
+        const auto id=result.at("asset").str;
+        if (effectStructureTab_->visible) {
+            const auto found=std::find(effectDecalAssetIds_.begin(),effectDecalAssetIds_.end(),id);
+            if (found!=effectDecalAssetIds_.end()) { effectDecalAssets_->selected=int(found-effectDecalAssetIds_.begin()); effectDecalAssets_->ensureVisible(effectDecalAssets_->selected.get()); }
+            refreshStructureButtons();
+        } else applyEffectReference(id);
+    }
+    void refreshReferenceNote() {
+        const auto& notes=session_.effectPreview().notes();
+        effectReferenceNote_->text=notes.empty() ? std::string{} : "Nicht lesbar: "+notes.front();
+        effectReferenceNote_->tooltip=notes.empty() ? std::string{} : notes.front();
     }
     void applyEffectReference(const std::string& id) {
         const auto* layer=selectedEffectLayer();
@@ -3571,6 +3764,7 @@ private:
         effectReferenceStatus_->text=layerId+(effectSnapshot_.at("dirty").asBool() ? " * (Entwurf)" : "");
         effectReferenceCurrent_->text=current.empty() ? "Aktuell: ohne Asset" : "Aktuell: "+current;
         effectReferenceCurrent_->tooltip=current;
+        refreshReferenceNote();
         refreshReferenceButtons();
     }
     void refreshRibbonFields() {
@@ -3726,8 +3920,7 @@ private:
         const int row = effectDecalAssets_->selected.get();
         const auto previous = sameDraft && row >= 0 && std::size_t(row) < effectDecalAssetIds_.size()
             ? effectDecalAssetIds_[std::size_t(row)] : std::string{};
-        effectDecalAssetIds_ = editor_effect::referenceChoices(
-            fuhgame::project::EffectLayerKind::Decal, session_.manifest());
+        effectDecalAssetIds_ = editor_effect::layerFiles(session_.manifest());
         effectDecalAssets_->items = effectDecalAssetIds_;
         const auto found = std::find(effectDecalAssetIds_.begin(), effectDecalAssetIds_.end(), previous);
         effectDecalAssets_->selected = found == effectDecalAssetIds_.end() ? -1 :
@@ -3745,8 +3938,12 @@ private:
             effectAddTrail_->enabled = opened && count < 64;
         effectDecalAssets_->enabled = opened && count < 64 && !effectDecalAssetIds_.empty();
         const int imageRow = effectDecalAssets_->selected.get();
-        effectAddDecal_->enabled = effectDecalAssets_->enabled &&
-            imageRow >= 0 && std::size_t(imageRow) < effectDecalAssetIds_.size();
+        const bool file = effectDecalAssets_->enabled && imageRow >= 0 && std::size_t(imageRow) < effectDecalAssetIds_.size();
+        using Kind = fuhgame::project::EffectLayerKind;
+        const auto serves = [&](Kind kind) { return file && editor_effect::servesAs(effectDecalAssetIds_[std::size_t(imageRow)], kind, session_.manifest()); };
+        effectAddDecal_->enabled = serves(Kind::Decal);
+        effectAddMesh_->enabled = serves(Kind::Mesh);
+        effectAddSound_->enabled = serves(Kind::Sound);
         effectStructureUndo_->enabled = opened && effectSnapshot_.at("canUndo").asBool();
         effectStructureRedo_->enabled = opened && effectSnapshot_.at("canRedo").asBool();
         effectStructureSave_->enabled = opened && effectSnapshot_.at("dirty").asBool();
@@ -3756,7 +3953,7 @@ private:
     void addEffectLayer(const std::string& kind, std::string imageId = {}) {
         const auto id = effectLayerId_->text.get();
         auto args = objectJson(); args.obj["id"] = stringJson(id); args.obj["kind"] = stringJson(kind);
-        if (kind == "decal") args.obj["asset"] = stringJson(imageId);
+        if (!imageId.empty()) args.obj["asset"] = stringJson(imageId);
         if (!command("effect_add_layer " + io::writeJson(args,0))) return;
         const auto found = std::find(effectLayerIds_.begin(),effectLayerIds_.end(),id);
         if (found != effectLayerIds_.end()) effectStructureLayers_->selected = int(found-effectLayerIds_.begin());
@@ -3813,10 +4010,19 @@ private:
         const auto* layer = selectedEffectLayer();
         const bool particles = layer && layer->at("kind").str == "particles";
         // Only layer types with a currently rendered representation have controls.
-        const bool editable = layer && (particles || layer->at("kind").str == "light" || layer->at("ribbon").isObject());
+        const auto kind = layer ? layer->at("kind").str : std::string{};
+        const bool sound = kind == "sound";
+        const bool editable = layer && (kind != "trail" || layer->at("ribbon").isObject());
+        effectFieldLabels_[0]->text = sound ? "Lautstärke" : "Stärke";
+        effectFieldLabels_[1]->text = sound ? "Laut bis (m)" : "Größe";
+        effectFieldLabels_[2]->text = sound ? "Tonhöhe" : "Partikel/s";
+        effectFields_[2]->tooltip = sound ? "Tonhöhe und Tempo: 0.5 bis 2, 1 ist wie aufgenommen" : "Geburten pro Sekunde (0 bis 1000), vor Multiplikation mit Stärke";
+        effectSoundLoop_->visible = effectSoundLoop_->enabled = sound;
+        effectSoundLoop_->text = sound && editor_effect::soundLoops(*layer) ? "Klang wiederholen: ja" : "Klang wiederholen: nein";
+        effectCurveOpen_->visible = !sound;
         const auto values = editor_effect::values(layer ? *layer : Json{});
         for (std::size_t i = 0; i < effectFields_.size(); ++i) {
-            effectFields_[i]->enabled = editable && (i != 2 || particles);
+            effectFields_[i]->enabled = editable && (i != 2 || particles || sound);
             effectFields_[i]->text = effectFields_[i]->enabled ? numberText(values[i]) : std::string{};
         }
         effectApply_->enabled = editable;
@@ -3836,9 +4042,9 @@ private:
         refreshRibbonFields();
         effectReferenceOpen_->visible=effectReferenceOpen_->enabled=layer && editor_effect::referenceKind(*layer).has_value();
         refreshEffectReferences();
-        for (auto* control : effectColors_) control->enabled = editable;
+        for (auto* control : effectColors_) control->enabled = editable && !sound;
         std::string colorText = "Farbe: -";
-        if (editable) {
+        if (editable && !sound) {
             const auto& color = layer->at("color").arr;
             colorText = "RGB: ";
             for (std::size_t i = 0; i < 3; ++i) {
@@ -3921,7 +4127,7 @@ private:
         for (const auto& layer : effectSnapshot_.at("definition").at("layers").arr) {
             const auto& kind = layer.at("kind").str;
             effectLayerIds_.push_back(layer.at("id").str);
-            effectLayers_->items.push_back(layer.at("id").str + (kind == "particles" ? " (Partikel)" : kind == "light" ? " (Licht)" : " (" + kind + ")"));
+            effectLayers_->items.push_back(layer.at("id").str + (kind == "particles" ? " (Partikel)" : kind == "light" ? " (Licht)" : kind == "sound" ? " (Klang)" : " (" + kind + ")"));
         }
         const auto selectedLayer = std::find(effectLayerIds_.begin(),effectLayerIds_.end(),previousLayer);
         effectLayers_->selected = effectLayerIds_.empty() ? -1 :
@@ -3968,7 +4174,7 @@ private:
             edited[i] = effectFields_[i]->text.get();
         }
         Json changes;
-        if (!editor_effect::numericPatch(displayed,edited,layer->at("kind").str == "particles",changes)) {
+        if (!editor_effect::numericPatch(displayed,edited,*layer,changes)) {
             say("Bitte gültige Zahlen eingeben, z. B. 1.5."); return;
         }
         if (!changes.obj.empty()) patchEffectLayer(std::move(changes));
@@ -7307,6 +7513,7 @@ private:
         if (name == "command_undo") return "Rückgängig gemacht.";
         if (name == "command_redo") return "Wiederholt.";
         if (name == "effect_create") return "Vorlage als neues Rezept angelegt. Projekt speichern.";
+        if (name == "effect_asset_import") return (result.at("added").asBool() ? "Datei geholt: " : "Die Datei ist schon im Projekt: ") + result.at("asset").str + ".";
         if (name == "effect_open") return "Effekt geöffnet: " + result.at("asset").str;
         if (name == "effect_add_layer" || name == "effect_remove_layer" || name == "effect_move_layer") return "Schichtliste geändert. Effekt speichern, um die Änderung zu behalten.";
         if (name == "quest_create") return "Quest-Vorlage angelegt. Projektregistrierung speichern.";
@@ -7370,6 +7577,7 @@ private:
         if (soundTab_->visible) refreshSoundTab();
         if (predicateTab_->visible || factTab_->visible) returnToCondition();
         if (questTab_->visible || conditionTab_->visible || questPanel_.visible()) refreshQuestTab();
+        if (overviewTab_->visible) refreshOverview();
         if (conditionTab_->visible) refreshConditionTab();
         refreshLogic();
         if (effectTab_->visible || effectStructureTab_->visible || effectTimelineTab_->visible || effectCurveTab_->visible || effectBurstTab_->visible || effectRibbonTab_->visible || effectReferenceTab_->visible) refreshEffectTab();
@@ -7644,6 +7852,7 @@ int fuhgame::host::runEditor(int argc, char** argv, project::NativeModuleCatalog
         const std::string arg = argv[i];
         if (arg == "--screenshot" && i+1 < argc) screenshot = argv[++i];
         else if (arg == "--effect-cache") session.play().setUseImportedEffectCache(true);
+        else if (arg == "--no-effect-assets") session.play().setEffectAssets(false);
         else if (arg == "--size" && i+2 < argc) {
             if (!parseDimension(argv[i+1], outputWidth) || !parseDimension(argv[i+2], outputHeight)) {
                 std::cerr << "--size requires width and height in 1..8192\n"; return 2;

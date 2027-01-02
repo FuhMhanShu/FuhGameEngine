@@ -274,3 +274,4 @@ validiert den Graphen, **Quest Save** schreibt ihn und **Verwerfen** schließt
 ohne Speichern. Dieselben Commands stehen über Konsole/MCP zur Verfügung.
 **Graph öffnen** zeigt die Quest als Bild mit Formularen und Testlauf: [Tutorial 50](50-quest-graph.md),
 Befehle dazu: [Quest-Editor](../concepts/quest-editor.md).
+Alle Quests zusammen zeigt `quest_overview`; Vorlagen nennt `quest_templates`, zum Beispiel `quest_create {"id":"gefallen","template":"talk"}`.

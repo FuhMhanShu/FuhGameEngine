@@ -743,7 +743,7 @@ Patentrecherche oder kommerzielle Freigabe.
   Überlappungsfreiheit, Testlauf, Zurückspulen, Wegsuche, fehlende Texte, laufendes Spiel.
 - `tools/editor/smoke.py`: echte Klicks (Linie wählen, Knoten einfügen, Text setzen, speichern); danach Testlauf und Wegsuche mit
   Byte-Vergleich des ganzen Projekts.
-- Offen: globale Regeln, Vorlagen, Abhängigkeitsübersicht (QE-12), Browser.
+- Offen: Browser.
 - Schutzrechte: nicht prüfpflichtig, Begründung im [Konzept](concepts/quest-editor.md#herkunft-und-schutzrechte).
 
 ### QE-15 – Quests im SDK
@@ -771,6 +771,21 @@ Patentrecherche oder kommerzielle Freigabe.
 - `runtime_graphics_options`, `gameplay_logic`: Einstellung `effects` wird gespeichert und passt ins Menü.
 - CI: `tools/vfx_stress.py` startet den Player mit 48 Effekten in allen Stufen.
 - Ungeprüft: echte Grafikkarte, Raspberry Pi 5, Browser.
+
+### QE-12 – Übersicht, Vorlagen, globale Regeln
+
+- `editor/quest_overview.hpp`, Befehle `quest_overview`, `quest_templates`, `quest_create` mit `template` oder `event`. [Konzept](concepts/quest-editor.md#übersicht-vorlagen-regeln), [Tutorial 57](tutorials/57-quest-uebersicht.md).
+- CTest `editor_quest_overview`: jede Vorlage gültig und im Testlauf bis zum Erfolg spielbar, Regel als Quest, alle fünf Arten von Zusammenhängen auch im Kreis, offener Entwurf zählt mit.
+- `tools/editor/smoke.py`: Quest aus Vorlage und Regel mit echten Klicks angelegt.
+- Schutzrechte: nicht prüfpflichtig, Textvorlagen und Auswertung eigener Dokumente.
+
+### VFX-A.7 und VFX-C.9 – Dateien und Klänge im Effekt
+
+- Beschreibung: [Dateien eines Effekts](concepts/effect-definition.md#dateien-eines-effekts-vfx-a7), [Klang-Schichten](concepts/effect-definition.md#klang-schichten-vfx-c9), [Tutorial 56](tutorials/56-effekt-dateien.md).
+- CTest `runtime_effect_sounds`: Rezept, hörbares Signal am stummen Gerät, nahtlose Wiederholung, Abstand, Ende der Schicht, Obergrenze; Bilder und Modelle aus dem Projekt, kaputte Dateien, kein Zugriff außerhalb; Import bei offenem Entwurf.
+- `tools/editor/smoke.py`: Datei in das Fenster gezogen, Klang-Schicht angelegt und gespeichert; Modell ohne Cache gibt dasselbe Bild wie mit Cache.
+- `examples/forge`: Funkenbild und Ambossklang, beide selbst erzeugt.
+- Ungeprüft: Klang mit echtem Ausgabegerät (Ohr), Raspberry Pi 5, Browser.
 
 ### VFX-C.8 – Bewegte Spuren
 

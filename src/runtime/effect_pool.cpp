@@ -47,10 +47,10 @@ bool EffectPool::registerRecipe(const std::string& id, const project::EffectDefi
 }
 
 bool EffectPool::registerRecipe(const std::string& id, const project::EffectDefinition& effect, std::string& error,
-                                std::shared_ptr<const project::ImportedEffectAssets> importedAssets) {
+                                std::shared_ptr<const project::ImportedEffectAssets> importedAssets, bool complete) {
     if (!validRecipeId(id)) return fail(error, "Invalid effect recipe ID: " + id);
     if (!project::validateEffectDefinition(effect, error)) return false;
-    if (importedAssets) {
+    if (importedAssets && complete) {
         for (const auto& layer : effect.layers)
             if (!layer.assetId.empty() && importedAssets->count(layer.assetId) == 0)
                 return fail(error, "Missing imported effect asset: " + layer.assetId);
@@ -62,18 +62,23 @@ bool EffectPool::registerRecipe(const std::string& id, const project::EffectDefi
     return true;
 }
 
-bool EffectPool::loadCatalog(const std::filesystem::path& root, const project::Manifest& manifest, std::string& error) {
+bool EffectPool::loadCatalog(const std::filesystem::path& root, const project::Manifest& manifest, std::string& error, bool assets) {
     if (activeCount_ != 0) return fail(error, "Cannot replace effect catalog while instances are running");
-    if (!project::validateManifest(manifest, error)) return false;
-    Catalog candidate;
-    for (const auto& asset : manifest.assets) {
-        if (!project::isEffectPath(asset.path)) continue;
-        project::EffectDefinition effect;
-        if (!project::loadEffectDefinition(root, manifest, asset.id, effect, error)) return false;
-        candidate.emplace(asset.id, std::make_shared<const Recipe>(effect));
+    project::ImportedEffectCatalog catalog;
+    std::vector<std::string> notes;
+    if (assets) {
+        if (!project::loadSourceEffectCatalog(root, manifest, catalog, notes, error)) return false;
+    } else {
+        if (!project::validateManifest(manifest, error)) return false;
+        for (const auto& asset : manifest.assets) {
+            project::EffectDefinition effect;
+            if (!project::isEffectPath(asset.path)) continue;
+            if (!project::loadEffectDefinition(root, manifest, asset.id, effect, error)) return false;
+            catalog.recipes.emplace(asset.id, std::move(effect));
+        }
     }
-    recipes_.swap(candidate);
-    error.clear();
+    if (!installImportedCatalog(std::move(catalog), error)) return false;
+    notes_ = std::move(notes);
     return true;
 }
 

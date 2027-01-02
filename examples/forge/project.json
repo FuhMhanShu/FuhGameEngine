@@ -13,6 +13,14 @@
       "path": "effects/swing.vfx.json"
     },
     {
+      "id": "star",
+      "path": "assets/effects/star.png"
+    },
+    {
+      "id": "clang",
+      "path": "assets/effects/clang.sound.json"
+    },
+    {
       "category": "props",
       "id": "mesh-smith",
       "path": "prefabs/meshes/smith.json",

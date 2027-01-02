@@ -1,5 +1,7 @@
 #include <fuhgame/editor/session.hpp>
 #include "quest_fact_catalog.hpp"
+#include <fuhgame/editor/quest_overview.hpp>
+#include <fuhgame/project/effect_assets.hpp>
 #include <fuhgame/editor/physics_debug.hpp>
 #include <fuhgame/project/level_world.hpp>
 #include <fuhgl/render/simplify.hpp>
@@ -12,6 +14,7 @@
 #include <map>
 #include <cmath>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <set>
 
@@ -1348,41 +1351,102 @@ bool Session::meshes(std::vector<MeshLibrary::Entry>& output, std::string& error
     if (!runtime_) return fail(error, "No project open");
     return meshLibrary_.list(root_, manifest_, output, error);
 }
-bool Session::importMeshFile(const std::filesystem::path& source, const std::string& replace, Json& response, std::string& error) {
+bool Session::bringIn(const std::filesystem::path& source, const std::string& folderName, const std::vector<std::string>& extensions,
+                      const std::function<bool(const std::filesystem::path&, std::string&)>& check, std::string& relative, std::string& error) {
     namespace fs = std::filesystem;
     if (!runtime_) return fail(error, "No project open");
     std::error_code ec;
     const auto file = fs::canonical(source, ec);
     if (ec || !fs::is_regular_file(file, ec)) return fail(error, "File not found: " + source.u8string());
-    std::string relative;
     const auto inside = file.lexically_relative(root_);
-    if (!inside.empty() && *inside.begin() != "..") relative = inside.generic_u8string(); // already in the project
-    else {
-        auto extension = file.extension().u8string();
-        std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-        if (extension != ".glb")
-            return fail(error, "Only .glb files can be brought in. Save the model as glTF Binary (.glb), for example in Blender.");
-        // Check before anything is written.
-        fuhgl::render::MeshData check;
-        if (!importGltfMesh(file, check, error)) return false;
-        const auto id = meshIdFrom(file.stem().u8string());
-        const auto folder = root_ / "assets" / "models";
-        fs::create_directories(folder, ec);
-        if (ec || fs::canonical(folder, ec) != fs::weakly_canonical(folder))
-            return fail(error, "assets/models must be a plain folder inside the project");
-        for (int n = 1; n <= 999 && relative.empty(); ++n) {
-            const auto name = id + (n > 1 ? "-" + std::to_string(n) : "") + ".glb";
-            if (sameFile(file, folder / name)) relative = "assets/models/" + name; // imported before
-            else if (!fs::exists(folder / name, ec)) {
-                if (!fs::copy_file(file, folder / name, ec) || ec) return fail(error, "Cannot copy the file into the project: " + ec.message());
-                relative = "assets/models/" + name;
-            }
-        }
-        if (relative.empty()) return fail(error, "Too many files named " + id + ".glb");
+    if (!inside.empty() && *inside.begin() != "..") { relative = inside.generic_u8string(); return true; } // already in the project
+    auto extension = file.extension().u8string();
+    std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    if (std::find(extensions.begin(), extensions.end(), extension) == extensions.end()) {
+        std::string known;
+        for (const auto& each : extensions) known += (known.empty() ? "" : ", ") + each;
+        return fail(error, "Only these files can be brought in: " + known);
     }
+    if (!check(file, error)) return false; // before anything is written
+    const auto id = meshIdFrom(file.stem().u8string());
+    const auto folder = root_ / fs::u8path(folderName);
+    fs::create_directories(folder, ec);
+    if (ec || fs::canonical(folder, ec) != fs::weakly_canonical(folder))
+        return fail(error, folderName + " must be a plain folder inside the project");
+    for (int n = 1; n <= 999; ++n) {
+        const auto name = id + (n > 1 ? "-" + std::to_string(n) : "") + extension;
+        relative = folderName + "/" + name;
+        if (sameFile(file, folder / name)) return true; // imported before
+        if (fs::exists(folder / name, ec)) continue;
+        if (!fs::copy_file(file, folder / name, ec) || ec) return fail(error, "Cannot copy the file into the project: " + ec.message());
+        return true;
+    }
+    return fail(error, "Too many files named " + id + extension);
+}
+bool Session::importMeshFile(const std::filesystem::path& source, const std::string& replace, Json& response, std::string& error) {
+    std::string relative;
+    if (!bringIn(source, "assets/models", {".glb"}, [](const auto& file, std::string& problem) {
+            fuhgl::render::MeshData check;
+            return importGltfMesh(file, check, problem);
+        }, relative, error)) return false;
     auto args = object({{"path", stringValue(relative)}});
     if (!replace.empty()) args.obj["id"] = stringValue(replace);
     return call("mesh_import", args, response, error);
+}
+namespace {
+/// The kind of layer a file of the project can serve.
+std::optional<EffectLayerKind> effectFileKind(const std::string& path) {
+    for (const auto kind : {EffectLayerKind::Particles, EffectLayerKind::Mesh, EffectLayerKind::Sound})
+        if (isImportedEffectReferenceCompatible(kind, AssetReference{"file", path, "", {}, {}})) return kind;
+    return std::nullopt;
+}
+bool checkEffectFile(const std::filesystem::path& folder, const std::string& path, std::string& error) {
+    const AssetReference reference{"file", path, "", {}, {}};
+    const auto kind = effectFileKind(path);
+    if (!kind) return fail(error, "An effect can use pictures (.png, .jpg), models (.glb, .gltf) and sounds (.ogg, .wav, .sound.json)");
+    if (*kind != EffectLayerKind::Sound) return checkSourceEffectAsset(folder, reference, *kind, error);
+    audio::Sound sound;
+    return runtime::loadSoundPath(folder, path, 0, sound, error);
+}
+} // namespace
+bool Session::importEffectFile(const std::filesystem::path& source, Json& response, std::string& error) {
+    std::string relative;
+    if (!bringIn(source, "assets/effects", {".png", ".jpg", ".jpeg", ".glb", ".ogg", ".wav"}, [](const auto& file, std::string& problem) {
+            return checkEffectFile(file.parent_path(), file.filename().u8string(), problem);
+        }, relative, error)) return false;
+    return call("effect_asset_import", object({{"path", stringValue(relative)}}), response, error);
+}
+bool Session::effectAssetImport(const Json& args, Json& response, std::string& error) {
+    if (!(exactFields(args, {"path"}) || exactFields(args, {"path", "id"})) || !args.at("path").isString() ||
+        (args.contains("id") && !args.at("id").isString())) return fail(error, "effect_asset_import takes path and optionally id");
+    if (play_.running()) return fail(error, "Stop play before importing");
+    if (!pendingAssetManifestBase_.empty()) return fail(error, "Save the new asset registration first (project_save)");
+    const auto& path = args.at("path").str;
+    const auto finish = [&](const AssetReference& asset, bool added) {
+        response = object({{"asset", stringValue(asset.id)}, {"path", stringValue(asset.path)}, {"added", boolean(added)}, {"dirty", boolean(dirty())}});
+        return true;
+    };
+    if (!checkEffectFile(root_, path, error)) return fail(error, "effect_asset_import: " + error);
+    for (const auto& asset : manifest_.assets) if (asset.path == path) return finish(asset, false);
+    const auto taken = [&](const std::string& id) {
+        return std::any_of(manifest_.assets.begin(), manifest_.assets.end(), [&](const auto& asset) { return asset.id == id; });
+    };
+    auto id = args.contains("id") ? args.at("id").str : meshIdFrom(std::filesystem::u8path(path).stem().u8string());
+    if (args.contains("id") && taken(id)) return fail(error, "effect_asset_import: there is an asset " + id + " already");
+    for (int n = 2; taken(id); ++n) id = meshIdFrom(std::filesystem::u8path(path).stem().u8string()) + "-" + std::to_string(n);
+    AssetReference asset{id, path, "", {}, {}};
+    Manifest disk;
+    State next{level_, manifest_};
+    next.manifest.assets.push_back(asset);
+    if (!loadManifest(root_, disk, error)) return false;
+    disk.assets.push_back(asset); // only this; other unsaved changes stay unsaved
+    std::string encoded;
+    if (!encodeManifest(disk, encoded, error)) return false;
+    const bool clean = encodeState({level_, manifest_}) == savedState_;
+    if (!commit("effect_asset_import", object({{"path", stringValue(path)}, {"id", stringValue(id)}}), std::move(next), selection_, error) ||
+        !saveManifest(root_, disk, error)) return false;
+    if (clean) markSaved();
+    return finish(asset, true);
 }
 bool Session::meshCommand(const std::string& tool, const Json& args, Json& response, std::string& error) {
     std::vector<MeshLibrary::Entry> entries;
@@ -1568,15 +1632,47 @@ bool Session::effectCreate(const Json& args, Json& response, std::string& error)
     response = object({{"asset", stringValue(id)}, {"path", stringValue(path)}, {"dirty", boolean(true)}});
     return true;
 }
+void Session::fillQuestPalette(const QuestNodeRegistry& registry) {
+    auto& palette = questPalette_;
+    palette = {};
+    palette.registry = &registry;
+    for (const auto& asset : manifest_.assets) palette.assets.emplace_back(asset.id, asset.path);
+    palette.texts = quests::textKeys(root_);
+    GameProject project; // what can be chosen; a broken level only shortens the lists
+    std::string ignored;
+    if (!loadGameProject(root_, manifest_, project, ignored, registry)) return;
+    for (const auto& item : project.game.items) palette.items.push_back(item.id);
+    for (const auto& level : project.levelPaths) palette.levels.push_back(level.first);
+    for (const auto& [id, graph] : project.quests) {
+        auto& names = palette.questParameters[id];
+        for (const auto& parameter : graph.parameters) names.push_back(parameter.id);
+    }
+}
+bool Session::questDefinitions(const QuestNodeRegistry& registry, std::map<std::string, Json>& output, std::string& error) const {
+    QuestCatalog catalog;
+    if (!loadQuestCatalog(root_, manifest_, catalog, error, registry)) return false;
+    std::map<std::string, Json> found;
+    for (const auto& [id, graph] : catalog) {
+        std::string text;
+        if (!encodeQuestGraph(graph, text, error) || !io::parseJson(text, found[id], &error)) return false;
+    }
+    if (!questDraft_.assetId().empty()) found[questDraft_.assetId()] = questDraft_.definition();
+    output = std::move(found);
+    return true;
+}
 bool Session::questCommand(const std::string& tool, const Json& args, Json& response, std::string& error) {
     const bool readOnly = tool == "quest_list" || tool == "quest_node_catalog" ||
-                          tool == "quest_inspect" || tool == "quest_validate" || tool == "quest_form" || tool == "quest_layout";
+                          tool == "quest_inspect" || tool == "quest_validate" || tool == "quest_form" || tool == "quest_layout" || tool == "quest_templates" || tool == "quest_overview";
     if (!readOnly && play_.running()) return fail(error, "Stop play before editing quests");
     QuestNodeRegistry registry;
     if (!modules_.questNodes(manifest_, registry, error)) return false;
     if (tool == "quest_create") {
-        if (!exactFields(args, {"id"}) || !args.at("id").isString())
-            return fail(error, "quest_create requires a stable asset ID");
+        if (!args.at("id").isString()) return fail(error, "quest_create requires a stable asset ID");
+        for (const auto& [name, value] : args.obj)
+            if (!(name == "once" ? value.isBool() : value.isString()) || (name != "id" && name != "template" && name != "event" && name != "action" && name != "once"))
+                return fail(error, "quest_create takes id and either template or event with optional action and once");
+        if (args.contains("template") ? args.size() != 2 : !args.contains("event") && args.size() != 1)
+            return fail(error, "quest_create takes id and either template or event with optional action and once");
         if (dirty() || !pendingAssetManifestBase_.empty())
             return fail(error, "Save the current project and asset drafts before creating a quest");
         Manifest disk;
@@ -1590,7 +1686,17 @@ bool Session::questCommand(const std::string& tool, const Json& args, Json& resp
         if (!loadGameDefinition(root_, manifest_, game, error)) return false;
         const auto id = args.at("id").str;
         State next{level_, manifest_};
-        if (!QuestDraft::createTemplate(root_, manifest_, registry, id, next.manifest, error)) return false;
+        Json definition;
+        if (args.size() > 1) {
+            quests::Definitions known;
+            fillQuestPalette(registry);
+            const bool made = questDefinitions(registry, known, error) && (args.contains("template")
+                ? quests::fromTemplate(args.at("template").str, id, questPalette_, known, definition, error)
+                : quests::fromRule(id, args.at("event").str, args.at("action").str, !args.contains("once") || args.at("once").boolean, questPalette_, definition, error));
+            questPalette_ = {}; // the new quest belongs to the next one
+            if (!made) return false;
+        }
+        if (!QuestDraft::createTemplate(root_, manifest_, registry, id, next.manifest, error, definition)) return false;
         const auto path = next.manifest.assets.back().path;
         // Match effect_create: project history owns registration; undo never
         // deletes a source file that another process might already have edited.
@@ -1613,22 +1719,35 @@ bool Session::questCommand(const std::string& tool, const Json& args, Json& resp
         response = std::move(candidate);
         return true;
     }
+    if (tool == "quest_templates" && args.size() == 0) {
+        auto list = arrayValue();
+        for (const auto& item : quests::templates())
+            list.arr.push_back(object({{"id", stringValue(item.id)}, {"name", stringValue(item.name)}, {"description", stringValue(item.description)}}));
+        for (const auto& asset : manifest_.assets) if (isQuestPath(asset.path))
+            list.arr.push_back(object({{"id", stringValue("quest:" + asset.id)}, {"name", stringValue("Kopie von " + asset.id)}, {"description", stringValue("Ohne die automatischen Starts.")}}));
+        auto events = arrayValue(), actions = arrayValue();
+        for (const auto& [id, event] : registry.eventSchemas().descriptors()) { (void)event; events.arr.push_back(stringValue(id)); }
+        for (const auto& [id, action] : registry.actionSchemas().descriptors()) { (void)action; actions.arr.push_back(stringValue(id)); }
+        response = object({{"templates", std::move(list)}, {"events", std::move(events)}, {"actions", std::move(actions)}});
+        return true;
+    }
+    if (tool == "quest_overview" && args.size() == 0) {
+        quests::Definitions known;
+        if (!questDefinitions(registry, known, error)) return false;
+        auto starts = arrayValue(), ties = arrayValue(), alone = arrayValue(), places = objectValue();
+        for (const auto& rule : quests::rules(known)) starts.arr.push_back(object({{"quest", stringValue(rule.quest)}, {"id", stringValue(rule.id)}, {"text", stringValue(rule.text)}}));
+        for (const auto& link : quests::links(known))
+            ties.arr.push_back(object({{"from", stringValue(link.from)}, {"to", stringValue(link.to)}, {"kind", stringValue(quests::linkName(link.kind))}, {"via", stringValue(link.via)}}));
+        for (const auto& id : quests::unstarted(known)) alone.arr.push_back(stringValue(id));
+        auto picture = quests::picture(known);
+        for (const auto& [id, at] : quests::pictureLayout(picture)) { auto place = arrayValue(); place.arr = {numberValue(at.x), numberValue(at.y)}; places.obj[id] = std::move(place); }
+        response = object({{"rules", std::move(starts)}, {"links", std::move(ties)}, {"unstarted", std::move(alone)}, {"picture", std::move(picture)}, {"places", std::move(places)}});
+        return true;
+    }
     auto& palette = questPalette_;
     palette.registry = &registry;
     if (tool == "quest_open" || ((tool == "quest_form" || tool == "quest_batch") && palette.assets.size() != manifest_.assets.size())) {
-        palette = {};
-        palette.registry = &registry;
-        for (const auto& asset : manifest_.assets) palette.assets.emplace_back(asset.id, asset.path);
-        palette.texts = quests::textKeys(root_);
-        GameProject project; // what can be chosen; a broken level only shortens the lists
-        std::string ignored;
-        if (loadGameProject(root_, manifest_, project, ignored, registry)) {
-            for (const auto& level : project.levelPaths) palette.levels.push_back(level.first);
-            for (const auto& [id, graph] : project.quests) {
-                auto& names = palette.questParameters[id];
-                for (const auto& parameter : graph.parameters) names.push_back(parameter.id);
-            }
-        }
+        fillQuestPalette(registry);
     }
     const bool done = questDraft_.call(root_, manifest_, registry, tool, args, response, error, palette);
     palette.registry = nullptr; // borrowed for this call
@@ -2169,7 +2288,8 @@ bool Session::previewEffect(const std::string& tool, const Json& args, Json& res
         if (!definition) return fail(error, "Open a registered effect first");
         if (!validateEffectDefinitionReferences(root_, manifest_, *definition, error) ||
             !(play_.useImportedEffectCache() ? effectPreview_.startImported(*definition, root_, manifest_, error)
-                                             : effectPreview_.start(*definition, error))) return false;
+              : play_.effectAssets() ? effectPreview_.startSource(*definition, root_, manifest_, error)
+                                     : effectPreview_.start(*definition, error))) return false;
     } else if (tool == "effect_preview_stop" && args.size() == 0) {
         effectPreview_.stop();
     } else if (tool == "effect_preview_pause" && exactFields(args, {"paused"}) && args.at("paused").isBool()) {
@@ -2193,7 +2313,9 @@ bool Session::previewEffect(const std::string& tool, const Json& args, Json& res
         layers.arr.push_back(object({{"id", stringValue(view.layer->id)},
             {"kind", stringValue(effectLayerKindName(view.layer->kind))}}));
     });
-    result = object({{"open", boolean(effectPreview_.open())}, {"active", boolean(effectPreview_.active())},
+    auto notes = arrayValue();
+    for (const auto& note : effectPreview_.notes()) notes.arr.push_back(stringValue(note));
+    result = object({{"open", boolean(effectPreview_.open())}, {"notes", std::move(notes)}, {"sounds", numberValue(double(effectPreview_.sounds().playing()))}, {"active", boolean(effectPreview_.active())},
         {"paused", boolean(effectPreview_.paused())}, {"elapsed", numberValue(effectPreview_.elapsed())},
         {"seeking", boolean(effectPreview_.seeking())}, {"seekTarget", numberValue(effectPreview_.seekTarget())},
         {"seekRemainingTicks", numberValue(effectPreview_.seekRemaining())}, {"layers", std::move(layers)}});
@@ -2212,6 +2334,7 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
     if (tool.rfind("cinematic_", 0) == 0) return cinematicCommand(tool, args, result, error);
     if (tool == "effect_create")
         return effectCreate(args, result, error);
+    if (tool == "effect_asset_import") return effectAssetImport(args, result, error);
     if (tool.rfind("effect_preview_", 0) == 0)
         return previewEffect(tool, args, result, error);
     if (tool.rfind("effect_", 0) == 0) {
@@ -2226,6 +2349,7 @@ bool Session::call(const std::string& tool, const Json& args, Json& result, std:
             if (const auto* definition = effectDraft_.definition();
                 !definition || !(play_.useImportedEffectCache()
                     ? effectPreview_.refreshImported(*definition, root_, manifest_, previewError)
+                    : play_.effectAssets() ? effectPreview_.refreshSource(*definition, root_, manifest_, previewError)
                     : effectPreview_.refresh(*definition, previewError))) {
                 effectPreview_.stop();
                 result.obj["previewError"] = stringValue(previewError);

@@ -11,6 +11,7 @@
 #include <fuhgame/runtime/quest_action_host.hpp>
 #include <fuhgame/runtime/quest_host.hpp>
 #include <fuhgame/runtime/effect_pool.hpp>
+#include <fuhgame/runtime/effect_sounds.hpp>
 #include <fuhgame/runtime/module_scene.hpp>
 #include <fuhgame/runtime/npc_agents.hpp>
 #include <fuhgame/runtime/play_audio.hpp>
@@ -199,7 +200,15 @@ public:
     void setListener(std::optional<std::pair<fuhgl::math::Vec3, fuhgl::math::Vec3>> earAndDirection) { listener_ = earAndDirection; }
     /// Transient effects belong to a level and are never saved. A sink is
     /// optional; it must outlive the session and can only change when empty.
-    bool setEffectSink(EffectEventSink* sink) noexcept { return effects_.setSink(sink); }
+    bool setEffectSink(EffectEventSink* sink) noexcept {
+        if (!effects_.setSink(&effectSounds_)) return false;
+        effectSounds_.setNext(sink);
+        return true;
+    }
+    const EffectSounds& effectSounds() const noexcept { return effectSounds_; }
+    /// False: recipes without their pictures and models (comparison runs).
+    void setEffectAssets(bool enabled) noexcept { effectAssets_ = enabled; }
+    bool effectAssets() const noexcept { return effectAssets_; }
     /// Opt in to a previously imported project cache on subsequent launches.
     /// Normal play/export continues to load only authored source documents.
     void setUseImportedEffectCache(bool enabled) noexcept { useImportedEffectCache_ = enabled; }
@@ -286,10 +295,11 @@ private:
     project::MeshLibrary meshes_; ///< for "mesh.model" placements
     physics::CharacterController controller_;
     std::unique_ptr<State> state_;
+    EffectSounds effectSounds_; ///< outlives the pool that reports to it
     EffectPool effects_; ///< Persistent slot generations across level launches.
     ModelMarks modelMarks_;
     AnchoredEffects anchoredEffects_;
-    bool useImportedEffectCache_ = false;
+    bool useImportedEffectCache_ = false, effectAssets_ = true;
     std::shared_ptr<const project::GameDefinition> game_;
     std::set<std::string> queryLevels_;
     GameState gameState_;

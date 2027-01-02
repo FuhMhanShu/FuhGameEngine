@@ -37,7 +37,7 @@ assert replies[0]["result"]["serverInfo"]["name"] == "FuhGameEditor"
 # so a missing tool cannot be hidden by an unrelated or duplicate command.
 tools = replies[1]["result"]["tools"]
 tool_names = {tool["name"] for tool in tools}
-assert len(tools) == len(tool_names) == 135
+assert len(tools) == len(tool_names) == 138
 assert {"quest_list", "quest_node_catalog", "quest_create", "quest_open",
         "quest_inspect", "quest_validate", "quest_replace", "quest_batch",
         "quest_undo", "quest_redo", "quest_save", "quest_close"} <= tool_names
@@ -46,7 +46,7 @@ assert {"effect_open", "effect_inspect", "effect_replace", "effect_patch_layer",
         "effect_add_layer", "effect_remove_layer", "effect_move_layer",
         "effect_preview_start", "effect_preview_stop", "effect_preview_pause", "effect_preview_step", "effect_preview_state", "effect_preview_seek"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 add_layer_tool = next(tool for tool in replies[1]["result"]["tools"] if tool["name"] == "effect_add_layer")
-assert set(add_layer_tool["inputSchema"]["properties"]["kind"]["enum"]) == {"particles", "light", "trail", "decal"}
+assert set(add_layer_tool["inputSchema"]["properties"]["kind"]["enum"]) == {"particles", "light", "trail", "decal", "mesh", "sound"}
 assert "asset" in add_layer_tool["inputSchema"]["properties"]
 assert {"game_effect_start", "game_effect_move", "game_effect_stop"} <= {tool["name"] for tool in replies[1]["result"]["tools"]}
 assert not replies[2]["result"]["isError"]
@@ -255,6 +255,37 @@ capture("mesh-marks", [], ["--click", "Meshes", "--click", "Marker", "--click", 
 marks = next(mesh for mesh in json.loads((forge / "project.json").read_text(encoding="utf-8"))["meshes"] if mesh["id"] == "smith")["marks"]
 assert len(marks) == 3 and {mark["effect"] for mark in marks} == {"sparks", "swing"}
 print("Animation marks added and removed in the editor")
+
+# A file dropped onto an open effect becomes a layer: copied, registered, used,
+# saved, and there again. The preview names nothing it could not read.
+blip = destination / "Neuer Blip.wav"
+samples = b"".join(struct.pack("<h", 9000 if (i // 40) % 2 else -9000) for i in range(8820))
+blip.write_bytes(b"RIFF" + struct.pack("<I", 36 + len(samples)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 44100, 88200, 2, 16)
+                 + b"data" + struct.pack("<I", len(samples)) + samples)
+capture("vfx-sound-layer", ['effect_open {"asset":"sparks"}'], ["--click", "Effekte", "--click", "Schichten verwalten", "--drop", str(blip),
+        "--effect-layer-id", "blip", "--click", "+ Klang", "--effect-layer", "blip", "--click", "Zurück zu Effekten", "--click", "Klang wiederholen: nein",
+        "--click", "Effekt speichern", "--click", "Vorschau starten"],
+        expect=("OK effect_asset_import", "OK effect_add_layer", "OK effect_patch_layer", "OK effect_save", '"notes":[]'), folder=forge, size=(1400, 1000))
+blip_layer = json.loads((forge / "effects/sparks.vfx.json").read_text(encoding="utf-8"))["layers"][-1]
+assert blip_layer["id"] == "blip" and blip_layer["asset"] == "neuer-blip" and blip_layer["sound"] == {"loop": True}
+assert (forge / "assets/effects/neuer-blip.wav").read_bytes() == blip.read_bytes()
+capture("vfx-asset-page", ['effect_open {"asset":"sparks"}', "effect_preview_start", 'effect_preview_seek {"seconds":0.12}'],
+        ["--click", "Effekte", "--effect-layer", "sparks", "--click", "Asset wählen", "--click", "Neu laden"],
+        expect="OK effect_preview_start", folder=forge, size=(1400, 1000))
+print("Effect files: drop, sound layer, save and reload passed")
+
+# QE-12: all quests of a game together, a quest from a template and a global rule.
+overview = destination / "quest-overview"
+shutil.copytree(Path(__file__).resolve().parents[2] / "examples/ferry_market", overview, dirs_exist_ok=True)
+overview_page = ["--click", "Quests", "--click", "Regeln und Übersicht"]
+capture("quest-template", [], overview_page + ["--quest-id", "favour", "--click", "Aus Vorlage anlegen"],
+        expect=("OK quest_create", "OK project_save", "OK quest_open"), folder=overview, size=(1400, 1000))
+assert len(json.loads((overview / "quests/favour.quest.json").read_text(encoding="utf-8"))["nodes"]) == 6
+capture("quest-rule", [], overview_page + ["--quest-id", "welcome", "--click", "Regel anlegen"],
+        expect=("OK quest_create", "OK project_save", "OK quest_open"), folder=overview, size=(1400, 1000))
+assert len(json.loads((overview / "quests/welcome.quest.json").read_text(encoding="utf-8"))["triggers"]) == 1
+capture("quest-overview", [], overview_page, folder=overview, size=(1400, 1000), minimum_shades=8)
+print("Quest overview, template and rule passed")
 
 # The graph view: a real click on a connection, a node from the palette, its
 # form, save and reopen; then the test run, which must not write anything.
@@ -1144,16 +1175,16 @@ sprite_files = [vfx_import / path for path in ("project.json", "levels/workshop.
 sprite_before = [path.read_bytes() for path in sprite_files]
 sprite_preview = ['effect_open {"asset":"embers"}', 'effect_preview_start',
                   'effect_preview_pause {"paused":true}', 'effect_preview_step {"ticks":60}']
-sprite_off = capture("vfx-sprite-preview-off", sprite_preview, phase_page,
+sprite_off = capture("vfx-sprite-preview-off", sprite_preview, ["--no-effect-assets", *phase_page],
                      folder=vfx_import, size=(1120,1000), minimum_shades=8)
 sprite_on = capture("vfx-sprite-preview", sprite_preview, ["--effect-cache", *phase_page],
                     folder=vfx_import, size=(1120,1000), minimum_shades=8)
 assert sum(a != b for a,b in zip(sprite_off,sprite_on)) > 300, "Sprite did not modulate draft preview"
-sprite_play_off = capture("vfx-sprite-play-off", [*vfx_start,*vfx_tick], folder=vfx_import)
+sprite_play_off = capture("vfx-sprite-play-off", [*vfx_start,*vfx_tick], ["--no-effect-assets"], folder=vfx_import)
 assert sum(a != b for a,b in zip(sprite_play_off,vfx_import_visible)) > 300, "Sprite did not modulate Play"
 for quality in ("standard","high"):
     settings = ["--quality",quality,"--ticks","60","--effect","embers","-1.6","0.55","-5"]
-    off, off_log = capture_player("vfx-sprite-"+quality+"-off", settings, vfx_import)
+    off, off_log = capture_player("vfx-sprite-"+quality+"-off", ["--no-effect-assets",*settings], vfx_import)
     on, on_log = capture_player("vfx-sprite-"+quality, ["--effect-cache",*settings], vfx_import)
     assert len(off)==len(on) and sum(a != b for a,b in zip(off,on)) > 300, "Sprite did not modulate "+quality
     if quality=="high":
@@ -1185,14 +1216,14 @@ for mode, commands, options in (
         ("play", ['game_play',
           'game_effect_start {"asset":"embers","position":[-1.6,0.55,-5]}', *vfx_tick], [])):
     size = (1120,1000) if mode=="preview" else (1120,720)
-    off = capture("vfx-ribbon-texture-"+mode+"-off", commands, options,
+    off = capture("vfx-ribbon-texture-"+mode+"-off", commands, ["--no-effect-assets",*options],
                   folder=ribbon_texture_project, size=size, minimum_shades=8)
     on = capture("vfx-ribbon-texture-"+mode, commands, ["--effect-cache",*options],
                  folder=ribbon_texture_project, size=size, minimum_shades=8)
     assert len(off)==len(on) and sum(a != b for a,b in zip(off,on)) > 300, "Ribbon texture did not modulate "+mode
 for quality in ("standard","high"):
     settings = ["--quality",quality,"--ticks","60","--effect","embers","-1.6","0.55","-5"]
-    off, off_log = capture_player("vfx-ribbon-texture-"+quality+"-off", settings, ribbon_texture_project)
+    off, off_log = capture_player("vfx-ribbon-texture-"+quality+"-off", ["--no-effect-assets",*settings], ribbon_texture_project)
     on, on_log = capture_player("vfx-ribbon-texture-"+quality, ["--effect-cache",*settings], ribbon_texture_project)
     assert len(off)==len(on) and sum(a != b for a,b in zip(off,on)) > 300, "Ribbon texture did not modulate "+quality
     if quality=="high":
@@ -1248,27 +1279,31 @@ mesh_files = [mesh_vfx / path for path in ("project.json", "levels/workshop.json
 mesh_before = [path.read_bytes() for path in mesh_files]
 mesh_preview = ['effect_open {"asset":"embers"}', 'effect_preview_start',
                 'effect_preview_pause {"paused":true}', 'effect_preview_step {"ticks":60}']
-mesh_quiet = capture("vfx-mesh-preview-off", mesh_preview, phase_page,
+mesh_quiet = capture("vfx-mesh-preview-off", mesh_preview, ["--no-effect-assets", *phase_page],
                      folder=mesh_vfx, size=(1120,1000), minimum_shades=8)
 mesh_peak = capture("vfx-mesh-preview", mesh_preview, ["--effect-cache", *phase_page],
                     folder=mesh_vfx, size=(1120,1000), minimum_shades=8)
 assert sum(a != b for a,b in zip(mesh_quiet,mesh_peak)) > 300, "Mesh did not render in draft preview"
 mesh_start = ['game_play', 'game_effect_start {"asset":"embers","position":[-1.6,0.55,-5]}', *vfx_tick]
-mesh_play_off = capture("vfx-mesh-play-off", mesh_start, folder=mesh_vfx)
+mesh_play_off = capture("vfx-mesh-play-off", mesh_start, ["--no-effect-assets"], folder=mesh_vfx)
 mesh_play = capture("vfx-mesh-play", mesh_start, ["--effect-cache"], folder=mesh_vfx)
 assert sum(a != b for a,b in zip(mesh_play_off,mesh_play)) > 300, "Mesh did not render in Play"
 mesh_settings = ["--quality","standard","--ticks","60","--effect","embers","-1.6","0.55","-5"]
-mesh_player_off, _ = capture_player("vfx-mesh-standard-off", mesh_settings, mesh_vfx)
+mesh_player_off, _ = capture_player("vfx-mesh-standard-off", ["--no-effect-assets",*mesh_settings], mesh_vfx)
 mesh_player, _ = capture_player("vfx-mesh-standard", ["--effect-cache",*mesh_settings], mesh_vfx)
 assert len(mesh_player_off)==len(mesh_player) and sum(a != b for a,b in zip(mesh_player_off,mesh_player)) > 300
 # C.6.3c: actual Deferred path, not a fallback to Standard.
 mesh_high_settings = ["--quality","high","--ticks","60","--effect","embers","-1.6","0.55","-5"]
-mesh_high_off, mesh_high_off_log = capture_player("vfx-mesh-high-off", mesh_high_settings, mesh_vfx)
+mesh_high_off, mesh_high_off_log = capture_player("vfx-mesh-high-off", ["--no-effect-assets",*mesh_high_settings], mesh_vfx)
 mesh_high, mesh_high_log = capture_player("vfx-mesh-high", ["--effect-cache",*mesh_high_settings], mesh_vfx)
 assert "High quality not available" not in mesh_high_log + mesh_high_off_log
 assert len(mesh_high_off)==len(mesh_high) and sum(a != b for a,b in zip(mesh_high_off,mesh_high)) > 300, "Mesh did not render in High"
 assert [path.read_bytes() for path in mesh_files] == mesh_before, "Mesh rendering mutated project/cache"
-print("VFX imported mesh: preview, Play, Standard, High and file isolation passed")
+# The normal way, without any cache: the same picture from the source file.
+shutil.rmtree(mesh_vfx / "cache")
+mesh_source = capture("vfx-mesh-source", mesh_preview, phase_page, folder=mesh_vfx, size=(1120,1000), minimum_shades=8)
+assert mesh_source == mesh_peak, "A model read from the project differs from the imported one"
+print("VFX imported mesh: preview, Play, Standard, High, source file and file isolation passed")
 
 # C.6.6c: compare the material-bearing real import against the same geometry,
 # recipe and camera above. No cache edits or unsupported High fallback.
@@ -1407,7 +1442,7 @@ decal_before = [path.read_bytes() for path in decal_files]
 decal_settings = ["--ticks","60","--effect","embers","-1.6","0.55","-5"]
 for quality in ("standard","high"):
     settings = ["--quality",quality,*decal_settings]
-    off, off_log = capture_player("vfx-decal-player-"+quality+"-off", settings, decal_project)
+    off, off_log = capture_player("vfx-decal-player-"+quality+"-off", ["--no-effect-assets",*settings], decal_project)
     on, on_log = capture_player("vfx-decal-player-"+quality, ["--effect-cache",*settings], decal_project)
     assert "High quality not available" not in off_log+on_log
     assert "VFX decals: 0 bound boxes" in off_log

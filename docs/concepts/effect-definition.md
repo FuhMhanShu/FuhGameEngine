@@ -240,7 +240,8 @@ Keine fehlenden Cache-Verzeichnisse oder Sidecars werden erzeugt.
 
 Die vorhandenen Billboards zeigen weiterhin die Rezeptfarbe: importierte
 Partikel-Texturbilder werden im expliziten Cache-Modus dargestellt (C.6.4c);
-weitere Texturschichten und Sound folgen. Meshes werden im Forward- und Deferred-Pfad dargestellt (C.6.3b/c). Ein grafischer Import-/Refresh-Workflow folgt später. Siehe
+Meshes werden im Forward- und Deferred-Pfad dargestellt (C.6.3b/c). Der Import-Cache ist seit A.7 nur noch ein Prüfmodus, siehe
+[Dateien eines Effekts](#dateien-eines-effekts-vfx-a7). Siehe
 [Tutorial 31](../tutorials/31-effekt-assets.md).
 
 ### Geprüfte CPU-Textur-Snapshots (VFX-C.6.4a)
@@ -435,7 +436,7 @@ Einmal-Effekt bleibt auf der Bühne, bis er neu gestartet oder gestoppt wird.
 Schließen, Projekt-/Levelwechsel, Play-Start und Fensterabbau stoppen die
 Vorschau; die GUI beendet sie zusätzlich beim Verlassen des Effekte-Reiters.
 Speichern verändert die Vorschau nicht. Importierte Meshes sind im Cache-Modus
-sichtbar, ebenso Partikel-Sprites; weitere Renderer-Schichten und Sound folgen. [Tutorial 37](../tutorials/37-effekt-vorschau.md).
+sichtbar, ebenso Partikel-Sprites; Klänge siehe [Klang-Schichten](#klang-schichten-vfx-c9). [Tutorial 37](../tutorials/37-effekt-vorschau.md).
 
 Siehe [Tutorial 33](../tutorials/33-effekt-bearbeiten.md) und [Tutorial 34](../tutorials/34-effekt-inspektor.md) und [Tutorial 35](../tutorials/35-effekt-vorlagen.md).
 
@@ -492,7 +493,7 @@ keine externen Inhalte oder neuen Abhängigkeiten.
 - Grenzen: Flammen, Alpha-Rauch und Bewegungsstreifen verwenden vorhandene
   FuhGlGraphics-Billboards. Partikel-Sprites, statische Ribbons, statische Meshes
   und bewegte Spuren sind bereits angebunden. Trail-/Decal-Texturen,
-  importierte Mesh-Materialien, Decals und Sound-Schichten folgen separat.
+  importierte Mesh-Materialien, Decals und Klang-Schichten stehen in eigenen Abschnitten.
   Es gibt noch keinen Browser- oder Pi-5-Hardwaretest der Engine-Integration.
 
 
@@ -716,6 +717,45 @@ Eine unveränderte Anzeige materialisiert keine Felder und rundet keine Werte.
 Keine neue GPU-Methode oder externe Abhängigkeit.
 Siehe [Tutorial 46](../tutorials/46-ribbon-pfade.md).
 
+
+### Dateien eines Effekts (VFX-A.7)
+
+Spiel, Spielprobe und Vorschau lesen Bilder (PNG, JPG) und Modelle (GLB, glTF) direkt aus dem Projekt. Kein Cache, keine Umwandlung, es wird nichts
+geschrieben. Zum Mitmachen: [Tutorial 56](../tutorials/56-effekt-dateien.md).
+
+- **Laden:** `EffectPool::loadCatalog`, für einen Entwurf `loadSourceEffectAssets`. Grenzen wie beim Import-Cache: Bild 2048 × 2048, Modell 2 MB gepackt, 64 MB je Datei.
+- **Kaputte oder zu große Datei:** Nur sie fehlt, das Spiel läuft weiter. Der Player nennt sie auf der Fehlerausgabe, der Editor unter `notes`. Partikel und Bänder erscheinen dann ohne Bild, Meshes und Decals gar nicht.
+- **Holen:** Datei in das Editor-Fenster ziehen, oder `effect_asset_import {"path": …}` für eine Datei, die schon im Projekt liegt. Die Eintragung in `project.json` wird sofort gespeichert, auch wenn ein Effekt-Entwurf offen ist.
+- **Neu laden:** `effect_preview_start` liest alle Dateien neu.
+- **Prüfmodus:** `--effect-cache` liest wie bisher den Import-Cache und verlangt, dass alles stimmt. `--no-effect-assets` zeigt nur die Rezepte, für Bildvergleiche.
+- Ein `.gltf` darf nur Dateien im Projekt nennen.
+
+### Klang-Schichten (VFX-C.9)
+
+```json
+{"id":"clang","kind":"sound","start":0,"end":0.9,"asset":"clang","intensity":0.8,"size":3,"sound":{"pitch":1.1,"loop":true}}
+```
+
+| Feld | Bedeutung |
+| --- | --- |
+| `asset` | Klang aus dem Manifest: OGG, WAV oder `.sound.json` |
+| `intensity` | Lautstärke, 1 wie aufgenommen, höchstens 4 |
+| `size` | bis zu dieser Entfernung in Metern bleibt er gleich laut |
+| `sound.pitch` | Tonhöhe und Tempo, 0,5 bis 2 |
+| `sound.loop` | wiederholen, bis die Schicht endet |
+
+- Der Klang beginnt mit der Schicht, folgt dem Effekt und klingt mit ihrem Ende in 0,06 s aus.
+- Ein wiederholter Klang läuft in einem Effekt mit `loop` ohne Lücke weiter, wenn die Schicht die ganze Dauer füllt.
+- Höchstens 32 Effektklänge gleichzeitig, weitere bleiben stumm. Lautstärke regelt der Spieler wie bei allen Klängen.
+- Die Dateien werden beim Start des Levels dekodiert, nicht mitten im Spiel, und bei einer Änderung im laufenden Spiel neu geladen.
+- Ohne Ausgabegerät und ohne Grafik läuft das Spiel gleich. Das [Effekt-Budget](effekt-budget.md) ändert keinen Klang.
+- Wände dämpfen Effektklänge nicht, anders als [Klangquellen](physics-engine.md#klang-aus-der-welt-audiosource).
+
+**Für Programmierer:** `runtime::EffectSounds` sitzt zwischen `EffectPool` und der Grafik (`setNext`) und spielt über `PlayAudio::play`.
+Der Player und `PlaySession` tun das schon; `project::effectSoundAssets` nennt die Klänge für `WorldAudioSetup::sounds`.
+
+**Herkunft und Schutzrechte:** nicht prüfpflichtig. Abspielen vorhandener Klänge zu einem Zeitfenster und Lesen bekannter Dateiformate mit den
+vorhandenen Dekodern, eigener Code, keine neue Abhängigkeit, kein neues Renderverfahren.
 
 ### Bewegte Spuren (VFX-C.8)
 

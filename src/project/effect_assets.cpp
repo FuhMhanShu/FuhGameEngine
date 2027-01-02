@@ -1,6 +1,9 @@
 #include <fuhgame/project/effect_assets.hpp>
 #include "document_files.hpp"
 #include <fuhglgraphics/assets/mesh_pack.hpp>
+#include <fuhglgraphics/io/gltf.hpp>
+#include <fuhglgraphics/io/image.hpp>
+#include <fuhglgraphics/io/json.hpp>
 
 #include <algorithm>
 #include <array>
@@ -122,41 +125,126 @@ private:
     std::set<std::string> checked_;
     std::uintmax_t loadedBytes_ = 0, checkedBytes_ = 0;
 };
-bool readReferences(CatalogReader& reader, const Manifest& manifest, const EffectDefinition& definition,
-                    ImportedEffectAssets& output, std::size_t& decodedMeshBytes,
-                    std::size_t& decodedMaterialBytes, std::string& error) {
+/// Reads and decodes the project file itself, in the layout the import cache
+/// would hold, so that one set of checks covers both ways.
+class SourceReader {
+public:
+    explicit SourceReader(const fs::path& root) : root_(root) {}
+    bool read(const std::string& path, std::uintmax_t, ImportedEffectAsset& output, std::string& error) {
+        std::vector<unsigned char> source;
+        if (!load(path, source, error)) return false;
+        ImportedEffectAsset candidate;
+        candidate.record.path = path;
+        candidate.record.type = assets::assetTypeFromPath(path);
+        candidate.record.size = source.size();
+        if (candidate.record.type == assets::AssetType::Texture) {
+            int width = 0, height = 0;
+            fuhglgraphics::io::ImageData image;
+            if (assets::textureHeaderFromDerived(source, width, height)) candidate.bytes = source; // packed already, as the importer accepts it
+            else if (!fuhglgraphics::io::decodeImage(source, image, &error)) return fail(error, path + ": " + error);
+            else candidate.bytes = assets::packTextureRGBA8(image.width, image.height, image.rgba);
+            if (candidate.bytes.empty()) return fail(error, path + ": invalid picture");
+        } else if (candidate.record.type == assets::AssetType::Gltf) {
+            fs::path file;
+            fuhglgraphics::io::GltfAsset model;
+            if (!externalFiles(path, source, error) || !resolveProjectFile(root_, path, file, error)) return false;
+            if (!fuhglgraphics::io::loadGltf(file.string(), model, &error)) return fail(error, path + ": " + error);
+            std::vector<fuhgl::render::MeshData> primitives;
+            for (const auto& mesh : model.meshes) primitives.insert(primitives.end(), mesh.primitives.begin(), mesh.primitives.end());
+            candidate.bytes = assets::packMeshDataList(primitives);
+            auto extras = assets::buildGltfExtras(model);
+            extras.clips.clear(); // an effect mesh stands still
+            assets::appendGltfExtras(candidate.bytes, extras);
+        } else return fail(error, "Not a picture or model: " + path);
+        output = std::move(candidate);
+        return true;
+    }
+
+private:
+    bool load(const std::string& path, std::vector<unsigned char>& bytes, std::string& error) {
+        fs::path file;
+        if (!resolveProjectFile(root_, path, file, error)) return false;
+        std::error_code ec;
+        const auto size = fs::file_size(file, ec);
+        if (ec || size > ImportedEffectCatalog::maxAssetBytes || size > ImportedEffectCatalog::maxCatalogBytes - readBytes_)
+            return fail(error, "Effect source exceeds byte budget: " + path);
+        std::ifstream stream(file, std::ios::binary);
+        bytes.resize(std::size_t(size));
+        if (size && !stream.read(reinterpret_cast<char*>(bytes.data()), std::streamsize(size))) return fail(error, "Cannot read " + path);
+        readBytes_ += size;
+        return true;
+    }
+    /// Buffers and pictures a .gltf names must lie inside the project as well.
+    bool externalFiles(const std::string& path, const std::vector<unsigned char>& source, std::string& error) {
+        if (source.size() >= 4 && std::memcmp(source.data(), "glTF", 4) == 0) return true; // GLB carries them
+        fuhglgraphics::io::Json document;
+        if (!fuhglgraphics::io::parseJson(std::string(source.begin(), source.end()), document, &error)) return fail(error, path + ": " + error);
+        const auto folder = fs::u8path(path).parent_path();
+        for (const char* section : {"buffers", "images"})
+            for (const auto& entry : document.at(section).arr) {
+                const auto uri = entry.at("uri").asString();
+                if (uri.empty() || uri.rfind("data:", 0) == 0) continue;
+                std::vector<unsigned char> ignored;
+                if (!load((folder / fs::u8path(uri)).lexically_normal().generic_u8string(), ignored, error)) return false;
+            }
+        return true;
+    }
+    const fs::path& root_;
+    std::uintmax_t readBytes_ = 0;
+};
+
+} // namespace
+namespace {
+struct DecodedBytes { std::size_t meshes = 0, materials = 0; };
+template<class Reader>
+bool readReference(Reader& reader, const AssetReference& dependency, EffectLayerKind kind,
+                   ImportedEffectAsset& output, DecodedBytes& decoded, std::string& error) {
+    ImportedEffectAsset asset;
+    const bool isMesh = kind == EffectLayerKind::Mesh;
+    const bool isTexture = assets::assetTypeFromPath(dependency.path) == assets::AssetType::Texture;
+    const auto byteLimit = isMesh ? ImportedEffectMesh::maxPackedBytes :
+        (isTexture ? ImportedEffectTexture::maxPackedBytes : ImportedEffectCatalog::maxAssetBytes);
+    if (!reader.read(dependency.path, byteLimit, asset, error)) return false;
+    if (isMesh) {
+        ImportedEffectMesh mesh;
+        if (!decodeImportedEffectMesh(asset, mesh, error))
+            return fail(error, dependency.path + ": " + error);
+        if (mesh.geometryBytes > ImportedEffectCatalog::maxDecodedMeshBytes - decoded.meshes)
+            return fail(error, "Effect catalog exceeds decoded mesh byte budget");
+        const auto materialBytes = mesh.materials ? mesh.materials->decodedBytes : 0;
+        if (materialBytes > ImportedEffectCatalog::maxDecodedMaterialBytes - decoded.materials)
+            return fail(error, "Effect catalog exceeds decoded material byte budget");
+        decoded.meshes += mesh.geometryBytes;
+        decoded.materials += materialBytes;
+        asset.mesh = std::move(mesh);
+    } else if (isTexture) {
+        ImportedEffectTexture texture;
+        if (!validateImportedEffectTexture(asset, texture, error))
+            return fail(error, dependency.path + ": " + error);
+        asset.texture = texture;
+    }
+    output = std::move(asset);
+    return true;
+}
+/// `notes`: leave out what cannot be used and say so, instead of failing.
+template<class Reader>
+bool readReferences(Reader& reader, const Manifest& manifest, const EffectDefinition& definition,
+                    ImportedEffectAssets& output, DecodedBytes& decoded, std::string& error,
+                    std::vector<std::string>* notes = nullptr, std::set<std::string>* refused = nullptr) {
     for (const auto& layer : definition.layers) {
-        if (layer.assetId.empty()) continue;
+        if (layer.assetId.empty() || (notes && layer.kind == EffectLayerKind::Sound)) continue;
+        if (output.count(layer.assetId) || (refused && refused->count(layer.assetId))) continue;
         const auto dependency = std::find_if(manifest.assets.begin(), manifest.assets.end(),
             [&](const auto& asset) { return asset.id == layer.assetId; });
-        if (dependency == manifest.assets.end() || !isImportedEffectReferenceCompatible(layer.kind, *dependency))
-            return fail(error, "Effect layer " + layer.id +
-                               ": incompatible imported asset " + layer.assetId);
-        if (output.count(layer.assetId)) continue;
         ImportedEffectAsset asset;
-        const bool isMesh = layer.kind == EffectLayerKind::Mesh;
-        const bool isTexture = assets::assetTypeFromPath(dependency->path) == assets::AssetType::Texture;
-        const auto byteLimit = isMesh ? ImportedEffectMesh::maxPackedBytes :
-            (isTexture ? ImportedEffectTexture::maxPackedBytes : ImportedEffectCatalog::maxAssetBytes);
-        if (!reader.read(dependency->path, byteLimit, asset, error))
-            return false;
-        if (isMesh) {
-            ImportedEffectMesh mesh;
-            if (!decodeImportedEffectMesh(asset, mesh, error))
-                return fail(error, dependency->path + ": " + error);
-            if (mesh.geometryBytes > ImportedEffectCatalog::maxDecodedMeshBytes - decodedMeshBytes)
-                return fail(error, "Effect catalog exceeds decoded mesh byte budget");
-            const auto materialBytes = mesh.materials ? mesh.materials->decodedBytes : 0;
-            if (materialBytes > ImportedEffectCatalog::maxDecodedMaterialBytes - decodedMaterialBytes)
-                return fail(error, "Effect catalog exceeds decoded material byte budget");
-            decodedMeshBytes += mesh.geometryBytes;
-            decodedMaterialBytes += materialBytes;
-            asset.mesh = std::move(mesh);
-        } else if (isTexture) {
-            ImportedEffectTexture texture;
-            if (!validateImportedEffectTexture(asset, texture, error))
-                return fail(error, dependency->path + ": " + error);
-            asset.texture = texture;
+        const bool usable = dependency == manifest.assets.end() || !isImportedEffectReferenceCompatible(layer.kind, *dependency)
+            ? fail(error, "Effect layer " + layer.id + ": incompatible imported asset " + layer.assetId)
+            : readReference(reader, *dependency, layer.kind, asset, decoded, error);
+        if (!usable) {
+            if (!notes) return false;
+            notes->push_back(layer.assetId + ": " + error);
+            refused->insert(layer.assetId);
+            continue;
         }
         output.emplace(layer.assetId, std::move(asset));
     }
@@ -283,7 +371,7 @@ bool loadImportedEffectCatalog(const fs::path& root, const Manifest& manifest,
     if (!database.isOpen()) return fail(error, "Effect asset database is not open");
     CatalogReader reader(root, database);
     ImportedEffectCatalog candidate;
-    std::size_t decodedMeshBytes = 0, decodedMaterialBytes = 0;
+    DecodedBytes decoded;
     for (const auto& reference : manifest.assets) {
         if (!isEffectPath(reference.path)) continue;
         EffectDefinition authored;
@@ -297,7 +385,7 @@ bool loadImportedEffectCatalog(const fs::path& root, const Manifest& manifest,
             return false;
         if (source != std::string(imported.bytes.begin(), imported.bytes.end()))
             return fail(error, "Derived effect recipe differs from source: " + reference.path);
-        if (!readReferences(reader, manifest, authored, candidate.assets, decodedMeshBytes, decodedMaterialBytes, error)) return false;
+        if (!readReferences(reader, manifest, authored, candidate.assets, decoded, error)) return false;
         candidate.recipes.emplace(reference.id, std::move(authored));
     }
     output = std::move(candidate);
@@ -343,9 +431,56 @@ bool loadImportedEffectAssets(const fs::path& root, const Manifest& manifest,
     if (!openExistingCache(root, database, error)) return false;
     CatalogReader reader(root, database);
     ImportedEffectAssets candidate;
-    std::size_t decodedMeshBytes = 0, decodedMaterialBytes = 0;
-    if (!readReferences(reader, manifest, definition, candidate, decodedMeshBytes, decodedMaterialBytes, error)) return false;
+    DecodedBytes decoded;
+    if (!readReferences(reader, manifest, definition, candidate, decoded, error)) return false;
     output = std::move(candidate);
+    error.clear();
+    return true;
+}
+
+bool loadSourceEffectCatalog(const fs::path& root, const Manifest& manifest, ImportedEffectCatalog& output,
+                             std::vector<std::string>& notes, std::string& error) {
+    if (!validateManifest(manifest, error)) return false;
+    ImportedEffectCatalog candidate;
+    SourceReader reader(root);
+    DecodedBytes decoded;
+    std::vector<std::string> found;
+    std::set<std::string> refused;
+    for (const auto& reference : manifest.assets) {
+        if (!isEffectPath(reference.path)) continue;
+        EffectDefinition authored;
+        if (!loadEffectDefinition(root, manifest, reference.id, authored, error) ||
+            !readReferences(reader, manifest, authored, candidate.assets, decoded, error, &found, &refused)) return false;
+        candidate.recipes.emplace(reference.id, std::move(authored));
+    }
+    output = std::move(candidate);
+    notes = std::move(found);
+    error.clear();
+    return true;
+}
+
+bool loadSourceEffectAssets(const fs::path& root, const Manifest& manifest, const EffectDefinition& definition,
+                            ImportedEffectAssets& output, std::vector<std::string>& notes, std::string& error) {
+    if (!validateManifest(manifest, error) || !validateEffectDefinition(definition, error)) return false;
+    ImportedEffectAssets candidate;
+    SourceReader reader(root);
+    DecodedBytes decoded;
+    std::vector<std::string> found;
+    std::set<std::string> refused;
+    if (!readReferences(reader, manifest, definition, candidate, decoded, error, &found, &refused)) return false;
+    output = std::move(candidate);
+    notes = std::move(found);
+    error.clear();
+    return true;
+}
+
+bool checkSourceEffectAsset(const fs::path& root, const AssetReference& reference, EffectLayerKind kind, std::string& error) {
+    if (!isImportedEffectReferenceCompatible(kind, reference) || kind == EffectLayerKind::Sound)
+        return fail(error, "Not a picture or model for this layer: " + reference.path);
+    SourceReader reader(root);
+    DecodedBytes decoded;
+    ImportedEffectAsset asset;
+    if (!readReference(reader, reference, kind, asset, decoded, error)) return false;
     error.clear();
     return true;
 }

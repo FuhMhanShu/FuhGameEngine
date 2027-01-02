@@ -87,11 +87,17 @@ public:
     bool registerRecipe(const std::string& id, const project::EffectDefinition& effect, std::string& error);
     /// Optional assets must come from the validated read-only project loader;
     /// the recipe shares their immutable lifetime rather than copying bytes.
+    /// `complete` false: layers may name assets that are not there; they show nothing.
     bool registerRecipe(const std::string& id, const project::EffectDefinition& effect, std::string& error,
-                        std::shared_ptr<const project::ImportedEffectAssets> importedAssets);
+                        std::shared_ptr<const project::ImportedEffectAssets> importedAssets, bool complete = true);
     /// Atomically replace the catalog with registered .vfx.json manifest assets.
     /// Requires an empty instance pool. Failure keeps the old catalog.
-    bool loadCatalog(const std::filesystem::path& root, const project::Manifest& manifest, std::string& error);
+    /// Pictures and models come straight from the project files; one that cannot
+    /// be used is named in `notes()` and left out. `assets` false: recipes only.
+    bool loadCatalog(const std::filesystem::path& root, const project::Manifest& manifest, std::string& error,
+                     bool assets = true);
+    /// What the last loadCatalog had to leave out.
+    const std::vector<std::string>& notes() const noexcept { return notes_; }
     /// Opt-in to existing Graphics cache data. Both APIs read only; missing
     /// or stale imported assets fail atomically. No GPU/audio upload occurs.
     bool loadImportedCatalog(const std::filesystem::path& root, const project::Manifest& manifest,
@@ -172,6 +178,7 @@ private:
 
     std::array<Slot, maxInstances> slots_{};
     Catalog recipes_;
+    std::vector<std::string> notes_;
     std::size_t capacity_;
     std::size_t activeCount_ = 0;
     EffectEventSink* sink_ = nullptr;

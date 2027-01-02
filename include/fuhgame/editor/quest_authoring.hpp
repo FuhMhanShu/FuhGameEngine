@@ -16,6 +16,7 @@ struct Palette {
     const project::QuestNodeRegistry* registry = nullptr;
     std::vector<std::pair<std::string, std::string>> assets; ///< manifest ID, path
     std::vector<std::string> levels;
+    std::vector<std::string> items; ///< of the game document
     std::map<std::string, std::vector<std::string>> questParameters; ///< of the other quests
     std::map<std::string, std::set<std::string>> texts; ///< language -> keys the game has in it
 };

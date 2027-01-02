@@ -60,6 +60,8 @@ Hier lernst du an frei kombinierbaren Beispielen, wie du mit dem Editor Spiele b
 53. [Viele Effekte, trotzdem flüssig](tutorials/53-effekt-budget.md)
 54. [Eine Spur hinter Hammer, Pfeil und Schwert](tutorials/54-bewegte-spuren.md)
 55. [Eine Zwischenszene](tutorials/55-zwischenszenen.md)
+56. [Eigene Bilder, Modelle und Klänge im Effekt](tutorials/56-effekt-dateien.md)
+57. [Alle Quests im Überblick, Vorlagen und Regeln](tutorials/57-quest-uebersicht.md)
 
 [Glossar: Was bedeutet welches Wort?](tutorials/glossar.md)
 

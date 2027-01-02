@@ -101,6 +101,9 @@ public:
     /// and MCP accept project files. With `replace` it becomes the file of that existing mesh.
     bool importMeshFile(const std::filesystem::path& file, const std::string& replace,
                         fuhglgraphics::io::Json& result, std::string& error);
+    /// Bring a picture, model or sound for effects from anywhere on the computer into the project (copied to
+    /// assets/effects/, never overwriting) and run effect_asset_import. For the GUI only, as above.
+    bool importEffectFile(const std::filesystem::path& file, fuhglgraphics::io::Json& result, std::string& error);
     /// Bodies and trigger zones (physics.body, trigger.zone) of the current document.
     const std::vector<project::PlacedGameObject>& gameObjects() const;
     /// Models the native modules put on placements when the game starts (`runtime::Prop`), for the build
@@ -147,6 +150,10 @@ private:
     void markSaved();
     bool previewEffect(const std::string& tool, const fuhglgraphics::io::Json& arguments,
                        fuhglgraphics::io::Json& result, std::string& error);
+    /// Copy a file into `folder` of the project unless it lies inside already or an equal copy does.
+    bool bringIn(const std::filesystem::path& source, const std::string& folder, const std::vector<std::string>& extensions,
+                 const std::function<bool(const std::filesystem::path&, std::string&)>& check, std::string& relative, std::string& error);
+    bool effectAssetImport(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool effectCreate(const fuhglgraphics::io::Json& arguments, fuhglgraphics::io::Json& result, std::string& error);
     bool questCommand(const std::string& tool, const fuhglgraphics::io::Json& arguments,
                       fuhglgraphics::io::Json& result, std::string& error);
@@ -186,6 +193,9 @@ private:
     EffectDraft effectDraft_; ///< Separate asset-document history, not level history.
     QuestDraft questDraft_; ///< Separate quest asset history, never touches the running interpreter.
     quests::Palette questPalette_; ///< choices for quest forms, read when a quest is opened
+    void fillQuestPalette(const project::QuestNodeRegistry& registry);
+    /// All quests of the saved project, the open draft as it is now.
+    bool questDefinitions(const project::QuestNodeRegistry& registry, std::map<std::string, fuhglgraphics::io::Json>& output, std::string& error) const;
     std::unique_ptr<QuestSimulator> questSimulator_;
     bool questDebug(const std::string& tool, const fuhglgraphics::io::Json& args, fuhglgraphics::io::Json& response, std::string& error);
     std::string pendingAssetManifestBase_, pendingAssetLevel_; ///< External-change guard for staged asset registration.

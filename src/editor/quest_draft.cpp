@@ -163,7 +163,7 @@ void QuestDraft::remember(std::vector<std::string>& history, const std::string& 
 }
 
 bool QuestDraft::createTemplate(const fs::path& root, const Manifest& manifest, const QuestNodeRegistry& registry,
-                                const std::string& id, Manifest& output, std::string& error) {
+                                const std::string& id, Manifest& output, std::string& error, const Json& definition) {
     if (!validId(id) || id.size() > 64) return fail(error, "Quest asset ID must be stable (max 64 characters)");
     fs::path gamePath;
     if (manifest.game.empty()) return fail(error, "Quest assets require a game document");
@@ -176,7 +176,7 @@ bool QuestDraft::createTemplate(const fs::path& root, const Manifest& manifest, 
     graph.nodes = {{"start", "start"}, {"complete", "complete"}};
     graph.edges = {{"next", {"start", "next"}, {"complete", "in"}}};
     std::string text;
-    if (!validateManifest(candidate, error) || !encodeQuestGraph(graph, text, error) ||
+    if (!validateManifest(candidate, error) || !(definition.isNull() ? encodeQuestGraph(graph, text, error) : canonical(definition, candidate, registry, id, text, error)) ||
         !catalogFits(root, manifest, registry, id, text.size(), true, error)) return false;
     std::error_code fileError;
     const auto canonicalRoot = fs::canonical(root, fileError);
