@@ -42,9 +42,9 @@ gerendert; ein Trail ohne optionale Ribbon-Daten bleibt deklarativ. Mit `ribbon`
 | `loop` | Optional (Standard false), wiederholt die gesamte Zeitachse |
 | `layers` | Bis zu 64 geordnete Schichten; leere Liste zum Authoring erlaubt |
 | `id` je Schicht | Persistente eindeutige ID (ASCII-Kleinbuchstaben/Ziffern/-_.) |
-| `kind` | `particles`, `light`, `mesh`, `trail`, `decal`, `sound`, `shake` |
+| `kind` | `particles`, `light`, `mesh`, `trail`, `decal`, `sound`, `shake`, `fire`, `haze` |
 | `start`, `end` | Halb-offenes Zeitfenster: 0 ≤ start < end ≤ duration |
-| `asset` | Manifest-ID, für Mesh, Decal und Sound verpflichtend, für Partikel und Trail optional, für Licht und Kamera-Ruck nicht erlaubt |
+| `asset` | Manifest-ID, für Mesh, Decal und Sound verpflichtend, für Partikel und Trail optional, für Licht, Kamera-Ruck, Feuer und Flimmern nicht erlaubt |
 | `intensity` / `size` | Gemeinsame Parameter, Standard 1, Bereich 0–100 bzw. 0,001–1000 |
 | `color` | Linear RGBA (vier Werte 0–1), Standard Weiß |
 | `emitter` | Optionales Objekt mit Partikelparametern (nur `particles`); siehe unten |
@@ -779,6 +779,36 @@ Die Kamera zuckt kurz, wenn die Schicht beginnt: bei einer Explosion, einem Hamm
 weiter. Der Player tut das schon.
 
 **Herkunft und Schutzrechte:** nicht prüfpflichtig. Die vorhandene Kamera-Reaktion bekommt einen weiteren Auslöser, kein neues Verfahren.
+
+### Räumliches Feuer und flimmernde Luft (VFX-C.12)
+
+```json
+{"id":"flames","kind":"fire","start":0,"end":12,"intensity":1,"size":1.4}
+{"id":"air","kind":"haze","start":0,"end":12,"intensity":1,"size":3}
+```
+
+| Schicht | `size` | `intensity` | Hohe Grafikstufe | Standard und Editor |
+| --- | --- | --- | --- | --- |
+| `fire` | Höhe der Flamme in Metern | Helligkeit, 0 bis 10 | räumliche Flamme mit heißer Luft darüber | Flamme aus Partikeln |
+| `haze` | Höhe der heißen Luft in Metern | Stärke des Flimmerns, 0 bis 10 | flimmernde Luft | nichts |
+
+- Im Editor: **Effekte → Schichten verwalten → + Feuer** oder **+ Hitzeflimmern**.
+- Beispiele: `bonfire` und `hot-air` in `examples/vfx_demo`, zu sehen mit `fuhgame_player examples/vfx_demo --quality high --effect bonfire 0 0 -5`.
+- Feuer leuchtet selbst, beleuchtet aber nichts. Dafür kommt eine Licht-Schicht dazu, für Rauch eine Partikel-Schicht.
+- Das Flimmern ist stärker als in Wirklichkeit, sonst sähe man es aus der Spielkamera nicht.
+- **Grenzen:** Farbe und Kurven gibt es nicht. Je Bild erscheinen die vier nächsten Quellen. Wird das Bild zu langsam, fällt zuerst das
+  Flimmern weg. Der Schalter „Partikel“ in den Grafikeinstellungen schaltet beides ab.
+
+**Für Programmierer:** `runtime::gatherEffectFires` macht aus laufenden Schichten `render::FireSource`, der Player gibt sie an den Renderer
+weiter. Ohne diesen Renderer zeichnet `EffectParticleRenderer` die Ersatzflamme (`setFireStandIn`).
+
+**Herkunft und Schutzrechte (Vorprüfung vom 02.01.2027):** Flamme und Flimmern stammen aus FuhGlGraphics (`shaders/fx/fire.frag`,
+`shaders/fx/haze.frag`, Stand `3582e34`), eigener Code ohne neue Abhängigkeit. Verfahren: Abtasten entlang des Sehstrahls mit Rauschen und
+Schwarzkörperfarbe, Versatz des fertigen Bilds über das Gefälle des Brechungsindex. Bekannt ist das unter anderem aus Nguyen, Fedkiw und
+Jensen (2002), NVIDIA „Perlin Fire“ (2007) und „Visual Simulation of Heat Shimmering and Mirage“ (Zhao u. a.).
+Gesucht wurde auf Englisch und Deutsch nach Feuer, Flammen, Hitzeflimmern, Brechung und Ray Marching in Google Patents, USPTO-Volltexten und
+Justia. **Ergebnis: keine konkrete Kollision erkennbar, vorläufig.** Offen: direkte Suche in DPMAregister und Espacenet, Rechtsstand je
+Zielmarkt. Vor einem kommerziellen Release nachholen. Das ist keine rechtliche Freigabe.
 
 ### Bewegte Spuren (VFX-C.8)
 

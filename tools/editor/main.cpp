@@ -1519,7 +1519,7 @@ private:
     ui::LineEdit* effectLayerId_ = nullptr;
     ui::Label* effectStructureStatus_ = nullptr;
     ui::Button *effectStructureOpen_ = nullptr, *effectAddParticles_ = nullptr, *effectAddLight_ = nullptr,
-               *effectAddTrail_ = nullptr, *effectAddShake_ = nullptr,
+               *effectAddTrail_ = nullptr, *effectAddShake_ = nullptr, *effectAddFire_ = nullptr, *effectAddHaze_ = nullptr,
                *effectMoveUp_ = nullptr, *effectMoveDown_ = nullptr, *effectRemoveLayer_ = nullptr,
                *effectStructureUndo_ = nullptr, *effectStructureRedo_ = nullptr, *effectStructureSave_ = nullptr;
     ui::LineEdit *effectNewId_ = nullptr, *effectNewName_ = nullptr;
@@ -3209,6 +3209,10 @@ private:
         effectStructureSave_ = &button(pane,{0,435,266,26},"Effekt speichern",[this]{ invoke("effect_save",objectJson()); });
         effectAddShake_ = &button(pane,{0,465,266,26},"+ Kamera-Ruck",[this]{ addEffectLayer("shake"); });
         effectAddShake_->tooltip = "Kurzer Ruck der Kamera, wenn die Schicht beginnt. Spieler können ihn abschalten.";
+        effectAddFire_ = &button(pane,{0,495,130,26},"+ Feuer",[this]{ addEffectLayer("fire"); });
+        effectAddFire_->tooltip = "Räumliche Flamme. Der Editor und die Standardgrafik zeigen dafür eine Partikelflamme.";
+        effectAddHaze_ = &button(pane,{136,495,130,26},"+ Hitzeflimmern",[this]{ addEffectLayer("haze"); });
+        effectAddHaze_->tooltip = "Flimmernde heiße Luft. Nur auf der hohen Grafikstufe zu sehen, nicht im Editor.";
         addLabel(pane,{0,288,266,18},"Aus Datei: Bild, Modell oder Klang",1.f);
         effectDecalAssets_ = &pane.add<ui::ListBox>();
         effectDecalAssets_->rect = {0,308,266,63};
@@ -3949,7 +3953,7 @@ private:
         effectMoveDown_->enabled = selected && row+1 < count;
         effectRemoveLayer_->enabled = selected;
         effectLayerId_->enabled = effectAddParticles_->enabled = effectAddLight_->enabled =
-            effectAddTrail_->enabled = effectAddShake_->enabled = opened && count < 64;
+            effectAddTrail_->enabled = effectAddShake_->enabled = effectAddFire_->enabled = effectAddHaze_->enabled = opened && count < 64;
         effectDecalAssets_->enabled = opened && count < 64 && !effectDecalAssetIds_.empty();
         const int imageRow = effectDecalAssets_->selected.get();
         const bool file = effectDecalAssets_->enabled && imageRow >= 0 && std::size_t(imageRow) < effectDecalAssetIds_.size();
@@ -4025,15 +4029,16 @@ private:
         const bool particles = layer && layer->at("kind").str == "particles";
         // Only layer types with a currently rendered representation have controls.
         const auto kind = layer ? layer->at("kind").str : std::string{};
-        const bool sound = kind == "sound", shake = kind == "shake";
+        const bool sound = kind == "sound", shake = kind == "shake", fire = kind == "fire", haze = kind == "haze";
+        const bool plain = sound || shake || fire || haze; // neither colour nor curves
         const bool editable = layer && (kind != "trail" || layer->at("ribbon").isObject());
         effectFieldLabels_[0]->text = sound ? "Lautstärke" : "Stärke";
-        effectFieldLabels_[1]->text = sound ? "Laut bis (m)" : shake ? "Voll bis (m)" : "Größe";
+        effectFieldLabels_[1]->text = sound ? "Laut bis (m)" : shake ? "Voll bis (m)" : fire || haze ? "Höhe (m)" : "Größe";
         effectFieldLabels_[2]->text = sound ? "Tonhöhe" : "Partikel/s";
         effectFields_[2]->tooltip = sound ? "Tonhöhe und Tempo: 0.5 bis 2, 1 ist wie aufgenommen" : "Geburten pro Sekunde (0 bis 1000), vor Multiplikation mit Stärke";
         effectSoundLoop_->visible = effectSoundLoop_->enabled = sound;
         effectSoundLoop_->text = sound && editor_effect::soundLoops(*layer) ? "Klang wiederholen: ja" : "Klang wiederholen: nein";
-        effectCurveOpen_->visible = !sound && !shake;
+        effectCurveOpen_->visible = !plain;
         const auto values = editor_effect::values(layer ? *layer : Json{});
         for (std::size_t i = 0; i < effectFields_.size(); ++i) {
             effectFields_[i]->enabled = editable && (i != 2 || particles || sound);
@@ -4056,9 +4061,9 @@ private:
         refreshRibbonFields();
         effectReferenceOpen_->visible=effectReferenceOpen_->enabled=layer && editor_effect::referenceKind(*layer).has_value();
         refreshEffectReferences();
-        for (auto* control : effectColors_) control->enabled = editable && !sound && !shake;
+        for (auto* control : effectColors_) control->enabled = editable && !plain;
         std::string colorText = "Farbe: -";
-        if (editable && !sound && !shake) {
+        if (editable && !plain) {
             const auto& color = layer->at("color").arr;
             colorText = "RGB: ";
             for (std::size_t i = 0; i < 3; ++i) {
@@ -4141,7 +4146,7 @@ private:
         for (const auto& layer : effectSnapshot_.at("definition").at("layers").arr) {
             const auto& kind = layer.at("kind").str;
             effectLayerIds_.push_back(layer.at("id").str);
-            effectLayers_->items.push_back(layer.at("id").str + (kind == "particles" ? " (Partikel)" : kind == "light" ? " (Licht)" : kind == "sound" ? " (Klang)" : kind == "shake" ? " (Ruck)" : " (" + kind + ")"));
+            effectLayers_->items.push_back(layer.at("id").str + (kind == "particles" ? " (Partikel)" : kind == "light" ? " (Licht)" : kind == "sound" ? " (Klang)" : kind == "shake" ? " (Ruck)" : kind == "fire" ? " (Feuer)" : kind == "haze" ? " (Flimmern)" : " (" + kind + ")"));
         }
         const auto selectedLayer = std::find(effectLayerIds_.begin(),effectLayerIds_.end(),previousLayer);
         effectLayers_->selected = effectLayerIds_.empty() ? -1 :

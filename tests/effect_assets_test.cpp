@@ -106,7 +106,7 @@ void exercise(const fs::path& root) {
     const auto index = read(indexPath);
     pr::ImportedEffectCatalog catalog;
     CHECK(pr::loadImportedEffectCatalog(root, manifest, catalog, error));
-    CHECK(catalog.recipes.size() == 4 && catalog.assets.size() == 1);
+    CHECK(catalog.recipes.size() == 6 && catalog.assets.size() == 1);
     if (catalog.assets.size() != 1) return;
     const auto& original = catalog.assets.at("spark");
     CHECK(original.record.id.valid() && original.record.path == "effects/spark.png" && !original.bytes.empty());

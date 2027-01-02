@@ -637,6 +637,28 @@ int main() {
           meshDraws.materialTextureBytes()==0);
     CHECK(functions().glGetError()==GL_NO_ERROR);
 
+    { // A fire layer burns as particles until a renderer takes over its volume.
+        EffectDefinition fireRecipe;
+        CHECK(decodeEffectDefinition(R"({"formatVersion":1,"name":"Fire","duration":2,"layers":[{"id":"a","kind":"fire","start":0,"end":2,"size":1}]})", fireRecipe, error));
+        EffectPool firePool;
+        EffectParticleRenderer flames;
+        CHECK(firePool.setSink(&flames) && firePool.registerRecipe("fire", fireRecipe, error));
+        EffectHandle burning;
+        CHECK(firePool.start("fire", {0,1,0}, burning, error));
+        firePool.advance(.1);
+        CHECK(flames.readyCount()==1);
+        flames.setFireStandIn(false);
+        CHECK(flames.readyCount()==0);
+        firePool.advance(.1);
+        CHECK(flames.readyCount()==0);
+        flames.setFireStandIn(true);
+        firePool.advance(.1);
+        CHECK(flames.readyCount()==1);
+        firePool.stop(burning);
+        CHECK(flames.readyCount()==0);
+        firePool.setSink(nullptr);
+    }
+
     // Occlusion, roughness, metallic and emission: maps in the deferred variant,
     // mean values in the plain one. The same pair of images is uploaded once.
     auto maps = std::make_shared<ImportedEffectAssets>();

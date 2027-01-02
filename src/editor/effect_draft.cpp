@@ -173,6 +173,8 @@ bool EffectDraft::call(const std::filesystem::path& root, const Manifest& manife
             if (kind == "particles") layer.kind = EffectLayerKind::Particles;
             else if (kind == "light") layer.kind = EffectLayerKind::Light;
             else if (kind == "shake") layer.kind = EffectLayerKind::Shake;
+            else if (kind == "fire") layer.kind = EffectLayerKind::Fire;
+            else if (kind == "haze") layer.kind = EffectLayerKind::Haze;
             else if (kind == "trail") {
                 layer.kind = EffectLayerKind::Trail;
                 layer.ribbon = starterEffectRibbon();
@@ -185,9 +187,10 @@ bool EffectDraft::call(const std::filesystem::path& root, const Manifest& manife
                     return fail(error, "Effect layer asset has an incompatible source type: " + requested.str);
                 layer.kind = referenced;
                 layer.assetId = requested.str;
-            } else return fail(error, "New starter layer kind must be particles, light, trail, shake, decal, mesh or sound");
+            } else return fail(error, "New starter layer kind must be particles, light, trail, shake, fire, haze, decal, mesh or sound");
             layer.end = candidate.duration;
-            layer.size = layer.kind == EffectLayerKind::Particles ? 0.25 : layer.kind == EffectLayerKind::Shake ? 10.0 : 1.0;
+            layer.size = layer.kind == EffectLayerKind::Particles ? 0.25 : layer.kind == EffectLayerKind::Shake ? 10.0 :
+                         layer.kind == EffectLayerKind::Haze ? 3.0 : 1.0;
             if (layer.kind == EffectLayerKind::Shake) layer.intensity = 0.5;
             candidate.layers.push_back(std::move(layer));
             Json document;

@@ -17,7 +17,8 @@ namespace fuhgame::project {
 
 /// Shake nudges the camera once at its start: intensity 0..1 is the strength, size the distance in metres
 /// up to which it stays that strong.
-enum class EffectLayerKind { Particles, Light, Mesh, Trail, Decal, Sound, Shake };
+/// Fire is a volumetric flame, size = its height in metres; Haze is shimmering hot air without a flame, size = its height.
+enum class EffectLayerKind { Particles, Light, Mesh, Trail, Decal, Sound, Shake, Fire, Haze };
 
 enum class EffectBlend { Additive, Alpha };
 
